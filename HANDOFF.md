@@ -1,3 +1,43 @@
+# Session Handoff — VỰC XANH (P0 & P1) + Abyss Haven Reference
+
+**Last updated:** 2026-11-25  
+**Branch:** `main` (`https://github.com/AnthonyNguyen93/Game-Promts.git`)  
+**Design Spec:** [docs/VUC_XANH_GAME_DESIGN_HANDOFF.md](docs/VUC_XANH_GAME_DESIGN_HANDOFF.md)
+
+---
+
+## 1. VỰC XANH (`game3d/`) — P0 & P1 Status
+
+### P0 Decisions (Locked)
+- **Runtime & Engine:** **Godot Engine `4.7.2.stable.official.ed1daf0bf`** (`Forward Plus`, GDScript).
+- **Reference PC:** Windows Desktop offline (`Intel Core i7-8700`, `NVIDIA GeForce GTX 1050 Ti 4 GB`, `15.9 GB RAM`).
+- **Isolation:** `game3d/` is independent from root **Abyss Haven** (`index.html`, `src/`, `styles/`, `tests/`, `abyss_haven_save_v1`). Save target for VỰC XANH is `user://vuc_xanh_save_v1.json`.
+- **Vietnamese Font:** Bundled `NotoSans-Regular.ttf` / `NotoSans-Bold.ttf` (`game3d/assets/fonts/`, SIL OFL 1.1; verified 0 missing Vietnamese glyphs).
+
+### P1 Implemented (`game3d/`)
+- `scripts/data/game_config.gd`: Unit-named balance constants (`m`, `s`, `mps`, `mps2`), palette, starter items.
+- `scripts/core/survival_model.gd`: Frame-rate-invariant `SurvivalModel` (`360s` O2, `1.3x` fast swim with stamina exhaustion lockout, `simulation_dt` frozen on pause, `+30%` conservative return warning, gradual O2 starvation & respawn).
+- `scripts/world/island_world.gd` & `interactable_item.gd`: Seeded low-poly island, beach, wooden pier with flush shore ramp & sea-end boarding ramp, beacon lantern, rock archway, sunken rowboat clue, `WaterVolume` `Area3D`, two-sided water shader, underwater fog, 12 `InteractableItem` nodes.
+- `scripts/player/player_controller.gd`: `CharacterBody3D` walk/jump/swim/pier-climb-out, mouse look, `RayCast3D` look-at interaction, `Esc` pause click-guard.
+- `scripts/ui/dive_hud.gd`: Vietnamese dive-computer HUD, return bearing indicator, non-flashing warning banner, pause menu with camera-bob toggle & FPS cap test toggle.
+
+### Verification Status (P0 & P1)
+- **Automated Headless Import & Smoke Tests:**
+  - `godot --headless --path game3d --import` -> `EXIT_IMPORT=0`.
+  - `godot --headless --path game3d --script res://tests/smoke_test.gd` -> **4/4 passed (`EXIT_TEST=0`)** (30/45/120 FPS invariance, pause freeze, return warning & gradual drowning, real `MainScene` pier/water/ramp climb-out/`RayCast3D` pickup).
+- **Automated Windowed GPU Input/Camera Check (non-headless Vulkan 1.3.280 Forward+, FXAA, GTX 1050 Ti):**
+  - Synthetic mouse motion, `WASD`/`Space`/`Ctrl`/`E`/`Esc` input dispatch -> **`P1_LIVE_GPU_CHECK_PASSED` (`EXIT_LIVE=0`)**.
+  - Post-warmup frame-time measurements (240 frames/scene, separated from screenshots):
+    - `1280×720` Island: `avg 12.51 ms` (`79.9 FPS`, `min 1.91`, `p95 29.79`, `max 31.68`, `0` hitches > 33.3ms).
+    - `1280×720` Underwater: `avg 19.15 ms` (`52.2 FPS`, `min 2.94`, `p95 31.44`, `max 44.82`, `2` hitches > 33.3ms).
+    - `1920×1080` Island: `avg 27.19 ms` (`36.8 FPS`, `p95 51.95`, `max 61.45`, `60` hitches > 33.3ms under windowed DWM).
+    - `1920×1080` Underwater: `avg 30.50 ms` (`32.8 FPS`, `p95 35.09`, `max 46.75`, `84` hitches > 33.3ms).
+- **Human Playtest Status:** **Chưa có người thật chơi thử trực tiếp bằng chuột/bàn phím ngoài cửa sổ** (toàn bộ kiểm tra trên là tự động hóa; cần người chơi mở `godot --path game3d` đánh giá cảm giác thực tế).
+
+### Next Step: P2 (Survival Food/Water, Weight Inventory, Storage & Crafting)
+
+---
+
 # Session Handoff — Abyss Haven (Version 1)
 
 **Last updated:** 2026-11-25  

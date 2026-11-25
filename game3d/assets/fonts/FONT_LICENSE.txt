@@ -1,0 +1,4 @@
+Noto Sans (NotoSans-Regular.ttf, NotoSans-Bold.ttf)
+Copied from Windows system fonts for Vietnamese UI rendering in Vực Xanh (game3d).
+Noto Sans is licensed under the SIL Open Font License, Version 1.1 (OFL-1.1).
+Glyph verification run on 2026-11-25 via Node TTF cmap parser confirmed 0 missing characters across full Vietnamese diacritic test string (ă â ê ô ơ ư đ).

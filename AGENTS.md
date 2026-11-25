@@ -24,3 +24,20 @@ This repository holds **Abyss Haven**, a 2D pixel-art ocean diving, treasure hun
 ## Git & Cross-Machine Handoff Workflow
 - The user develops across an office PC and a home PC via Git (`origin/main`).
 - Before ending a session or pushing changes, update `HANDOFF.md` with what was built, verified test results, and suggested next features.
+---
+
+## Scope B: VỰC XANH (`game3d/` — Godot 4.7.2 3D Desktop)
+
+### Tech Stack & Direction
+- **Engine & Runtime**: **Godot Engine `4.7.2.stable.official`** + **GDScript**, `Forward Plus` renderer, targeting Windows Desktop offline (`i7-8700 / GTX 1050 Ti / 16 GB RAM` reference PC).
+- **Visual & UI Standard**:
+  - First-person 3D, soft low-poly tropical aesthetic (`#EADFC8` sand cream, `#3A9E9A` shallow teal, `#102C3A` deep slate-blue, `#69866B` soft foliage green, `#D98969` coral orange, `#F5F1E7` ivory text).
+  - Vietnamese UI (`Tiếng Việt`) using bundled `NotoSans-Regular.ttf` / `NotoSans-Bold.ttf` (`game3d/assets/fonts/`).
+- **Module Boundaries (`game3d/scripts/`)**:
+  - `data/`: Config constants with explicit units (`seconds`, `meters`, `mps`, `kg`), starter definitions — decoupled from UI and physics.
+  - `core/`: Pure `RefCounted` simulation rules (`SurvivalModel`, input setup, audio synth) decoupled from UI.
+  - `world/`: Seeded island/pier/lagoon/reef terrain, water `Area3D`, and `InteractableItem` nodes.
+  - `player/`: `CharacterBody3D` walk/swim/pier-exit locomotion, smooth camera, `RayCast3D` look-at targeting, pause handling.
+  - `ui/`: Dive-computer HUD, return-bearing indicator, and Pause menu (reads state, emits intents; never mutates resources directly).
+- **Save Isolation**: Use `user://vuc_xanh_save_v1.json` (and backup `.bak.json`); never touch `abyss_haven_save_v1`.
+- **Verification**: Run `godot --headless --path game3d --import` and `godot --headless --path game3d --script res://tests/smoke_test.gd` alongside live playtesting, distinguishing automated headless checks from live visual/playtest measurements.

@@ -1,0 +1,6 @@
+# Godot 4+ local cache & build outputs (cross-machine Git friendly)
+.godot/
+*.import.tmp
+builds/
+*.exe
+*.pck
