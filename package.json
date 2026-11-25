@@ -1,0 +1,10 @@
+{
+  "name": "abyss-haven",
+  "version": "0.1.0",
+  "description": "Pixel-art ocean diving, treasure hunting, shark combat, and surface base-building game.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.js"
+  }
+}

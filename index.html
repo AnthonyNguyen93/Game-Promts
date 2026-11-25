@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Abyss Haven — Pixel Ocean Dive &amp; Base Builder</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" width="480" height="270"></canvas>
+
+    <!-- Top Left: Vital Bars + Depth -->
+    <div id="hud-top-left" class="hud-panel">
+      <div class="stat-row">
+        <span class="stat-label hp">HP</span>
+        <div class="bar-track"><div id="bar-hp" class="bar-fill hp-fill"></div></div>
+        <span id="val-hp" class="stat-val">100/100</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label o2">O2</span>
+        <div class="bar-track"><div id="bar-o2" class="bar-fill o2-fill"></div></div>
+        <span id="val-o2" class="stat-val">100/100</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label bag">BAG</span>
+        <div class="bar-track"><div id="bar-bag" class="bar-fill bag-fill"></div></div>
+        <span id="val-bag" class="stat-val">0/18</span>
+      </div>
+      <div class="meta-line">
+        <span id="hud-depth" class="depth-badge">0m</span>
+        <span id="hud-biome" class="biome-name">Surface Haven</span>
+      </div>
+    </div>
+
+    <!-- Top Right: Minimap + Action Controls -->
+    <div id="hud-top-right">
+      <div class="hud-panel minimap-wrap">
+        <canvas id="minimap-canvas" width="120" height="90"></canvas>
+        <div class="minimap-caption">
+          <span>RADAR</span>
+          <span id="hud-relics">Relics 0/5</span>
+        </div>
+      </div>
+      <div class="hud-actions">
+        <button id="btn-base" class="pixel-btn accent" title="Open Base & Upgrades (B)">[B] Base &amp; Gear</button>
+        <button id="btn-sonar" class="pixel-btn" title="Sonar Ping (Q / Right-Click)">[Q] Sonar</button>
+        <button id="btn-mute" class="pixel-btn icon-btn" title="Toggle Sound (M)">SFX: ON</button>
+      </div>
+    </div>
+
+    <!-- Bottom Left: Compact Resource Storage Bar -->
+    <div id="hud-bottom-left" class="hud-panel">
+      <div id="resource-strip" class="resource-strip"></div>
+    </div>
+
+    <!-- Bottom Right: Status Log & Controls Hint -->
+    <div id="hud-bottom-right">
+      <div id="toast-log" class="toast-log"></div>
+      <div class="hud-panel controls-hint">
+        WASD: Swim &bull; Shift: Dash &bull; Click: Harpoon &bull; E: Gather/Build &bull; Q: Sonar &bull; B: Base
+      </div>
+    </div>
+
+    <!-- Base & Gear Modal -->
+    <div id="base-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-box">
+        <div class="modal-header">
+          <div>
+            <h2>SURFACE HAVEN &mdash; BASE &amp; WORKSHOP</h2>
+            <p id="modal-surface-note" class="modal-sub"></p>
+          </div>
+          <div class="modal-header-actions">
+            <button id="btn-reset-save" class="pixel-btn danger">New Game</button>
+            <button id="btn-close-modal" class="pixel-btn">Close [Esc]</button>
+          </div>
+        </div>
+
+        <div class="modal-tabs">
+          <button class="tab-btn active" data-tab="buildings">Base Buildings</button>
+          <button class="tab-btn" data-tab="gear">Dive Gear</button>
+          <button class="tab-btn" data-tab="relics">Treasure Vault</button>
+        </div>
+
+        <div id="modal-storage-bar" class="modal-storage-bar"></div>
+        <div id="modal-content" class="modal-content"></div>
+      </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="start-overlay" class="modal-backdrop">
+      <div class="start-card">
+        <div class="start-tag">PIXEL OCEAN EXPEDITION &bull; V1.0</div>
+        <h1>ABYSS HAVEN</h1>
+        <p class="start-desc">
+          Dive beneath a vast pixel ocean, battle sharks &amp; sea monsters with your harpoon,
+          raid sunken shipwrecks for treasure, and haul materials back to build your surface haven.
+        </p>
+        <div class="start-controls-grid">
+          <div><strong>WASD / Arrows</strong><span>Swim / Walk</span></div>
+          <div><strong>Left Click</strong><span>Harpoon &amp; Mine</span></div>
+          <div><strong>Shift</strong><span>Swim Dash</span></div>
+          <div><strong>E</strong><span>Open Chest / Build</span></div>
+          <div><strong>Q / Right Click</strong><span>Sonar Ping</span></div>
+          <div><strong>B</strong><span>Base &amp; Gear Menu</span></div>
+        </div>
+        <button id="btn-start-game" class="pixel-btn primary large">DIVE INTO THE OCEAN</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
