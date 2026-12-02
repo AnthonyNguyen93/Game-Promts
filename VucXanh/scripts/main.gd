@@ -1,0 +1,96 @@
+class_name MainScene
+extends Node3D
+
+var world: IslandReefWorld
+var diver: FirstPersonDiver
+var hud: CompactHud
+
+
+func _ready() -> void:
+	world = IslandReefWorld.new()
+	world.name = "World"
+	add_child(world)
+
+	diver = FirstPersonDiver.new()
+	diver.name = "Diver"
+	diver.world_ref = world
+	diver.global_transform = world.get_spawn_transform()
+	add_child(diver)
+
+	hud = CompactHud.new()
+	hud.name = "Hud"
+	add_child(hud)
+	hud.bind_diver(diver)
+
+	diver.state_changed.connect(_on_diver_state_changed)
+	diver.pause_toggled.connect(func(paused: bool): hud.set_pause_visible(paused))
+	diver.modal_requested.connect(func(tab_id: String): hud.open_modal(tab_id))
+	diver.status_toast.connect(func(msg: String): hud.show_toast(msg))
+	diver.save_requested.connect(_on_save_requested)
+	diver.victory_triggered.connect(func(): hud.show_victory_screen())
+	world.wreck_entrance_reached.connect(func():
+		hud.show_toast("Đã tiếp cận cửa khoang tàu đắm!", 4.5)
+	)
+
+	hud.resume_requested.connect(func(): diver.set_paused(false))
+	hud.save_requested.connect(func(): _on_save_requested(false))
+	hud.new_game_requested.connect(start_new_game)
+	hud.continue_game_requested.connect(continue_saved_game)
+	hud.quit_requested.connect(func(): get_tree().quit())
+
+	_on_diver_state_changed(diver.get_hud_state())
+	if DisplayServer.get_name() != "headless":
+		hud.show_title_screen(SaveManager.has_save())
+
+
+func start_new_game() -> void:
+	diver.set_paused(false)
+	hud.hide_title_screen()
+	world.clear_placed_pieces()
+	world.spawn_default_world_items()
+	if world.wreck_hatch != null:
+		world.wreck_hatch.set_cut_open(false)
+	world.reset_route_triggers()
+	diver.bag = InventoryContainer.new(GameConfig.BAG_SLOT_COUNT, GameConfig.MAX_BAG_WEIGHT_KG_BASE, false)
+	diver.chest = InventoryContainer.new(GameConfig.CHEST_SLOT_COUNT, 9999.0, true)
+	diver.survival = SurvivalModel.new()
+	diver.quest = QuestModel.new()
+	diver.unlocked_gear.clear()
+	diver.collected_pickup_uids.clear()
+	diver.global_transform = world.get_spawn_transform()
+	diver.velocity = Vector3.ZERO
+	diver.pitch = 0.0
+	diver.head_pivot.rotation.x = 0.0
+	diver.select_empty_hand()
+	hud.show_toast("Chào mừng tới Vực Xanh! Hãy gom gỗ/đá quanh bờ và nhấn [B] dựng nhà trú.", 5.0)
+	_on_diver_state_changed(diver.get_hud_state())
+
+
+func continue_saved_game() -> void:
+	var res := SaveManager.load_state_detailed()
+	if not bool(res.get("ok", false)):
+		# Never silently erase or start a new game on corrupt/unreadable save data
+		diver.autosave_enabled = false
+		hud.show_toast(String(res.get("message", "Không thể đọc file lưu hiện có.")), 6.0)
+		return
+	var data: Dictionary = res.get("data", {})
+	diver.set_paused(false)
+	hud.hide_title_screen()
+	diver.deserialize_all(data)
+	if bool(res.get("used_backup", false)):
+		hud.show_toast(String(res.get("message", "Đã khôi phục từ bản sao lưu (.bak).")), 5.5)
+	else:
+		hud.show_toast("Đã nạp tiến trình đã lưu.", 3.5)
+
+
+func _on_save_requested(is_auto: bool) -> void:
+	if SaveManager.save_state(diver.serialize_all()):
+		if not is_auto:
+			hud.show_toast("Đã lưu tiến trình.", 2.5)
+	elif not is_auto:
+		hud.show_toast("Lỗi khi lưu tiến trình!", 3.0)
+
+
+func _on_diver_state_changed(st: Dictionary) -> void:
+	hud.apply_state(st)
+	world.update_atmosphere(bool(st.get("submerged", false)), float(st.get("depth_m", 0.0)))

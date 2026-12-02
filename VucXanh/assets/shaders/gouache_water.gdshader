@@ -1,0 +1,44 @@
+shader_type spatial;
+render_mode cull_disabled, blend_mix, depth_draw_opaque;
+
+uniform float time_sec = 0.0;
+
+varying float v_depth;
+varying vec3 v_world;
+
+void vertex() {
+	v_depth = COLOR.r;
+	float w = sin(VERTEX.x * 0.42 + time_sec * 1.45) * 0.03 + cos(VERTEX.z * 0.36 + time_sec * 1.15) * 0.025;
+	VERTEX.y += w * clamp(v_depth * 3.0, 0.0, 1.0);
+	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec3 shallow_col = vec3(0.282, 0.745, 0.710);
+	vec3 mid_col = vec3(0.145, 0.561, 0.612);
+	vec3 deep_col = vec3(0.082, 0.345, 0.435);
+
+	float t_mid = smoothstep(0.04, 0.48, v_depth);
+	float t_deep = smoothstep(0.45, 0.95, v_depth);
+	vec3 col = mix(shallow_col, mid_col, t_mid);
+	col = mix(col, deep_col, t_deep);
+
+	// Soft stylized watercolor ripples
+	float ripple = sin(v_world.x * 0.65 - v_world.z * 0.25 + time_sec * 0.9) * 0.5 + 0.5;
+	col = mix(col, shallow_col * 1.08, smoothstep(0.84, 0.98, ripple) * (1.0 - t_deep) * 0.32);
+
+	// Crisp cream coastal shoreline foam edge
+	float foam_band = 1.0 - smoothstep(0.005, 0.075, v_depth);
+	float foam_wave = sin(v_world.z * 0.75 + time_sec * 1.6) * 0.015;
+	float foam = clamp(foam_band + foam_wave, 0.0, 1.0) * step(0.001, v_depth);
+	col = mix(col, vec3(0.955, 0.935, 0.885), foam * 0.85);
+
+	ALBEDO = col;
+	ROUGHNESS = 0.28;
+	SPECULAR = 0.35;
+	ALPHA = mix(0.68, 0.90, t_mid) + foam * 0.20;
+	if (!FRONT_FACING) {
+		ALBEDO = mix(vec3(0.20, 0.66, 0.70), col, 0.45);
+		ALPHA = 0.52;
+	}
+}

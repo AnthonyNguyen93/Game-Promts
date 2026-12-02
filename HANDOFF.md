@@ -1,3 +1,29 @@
+# Session Handoff — VỰC XANH (`VucXanh/` Vertical Slice & `game3d/`) + Abyss Haven Reference
+
+**Last updated:** 2026-12-03  
+**PR Branch:** `feat/vucxanh-survival-vertical-slice` (branched from `origin/main` at `369df27`)  
+**Design Spec:** [docs/VUC_XANH_GAME_DESIGN_HANDOFF.md](docs/VUC_XANH_GAME_DESIGN_HANDOFF.md)
+
+---
+
+## 0. VỰC XANH (`VucXanh/`) — Playable Survival & Base-Building Vertical Slice
+
+- **Actual Path Verified:** Located inside `VucXanh/` (`D:\Game Promts\VucXanh` in the main workspace; note older draft notes mentioning `D:\VucXanh` do not exist on disk). Synchronized cleanly onto `feat/vucxanh-survival-vertical-slice` without altering `game3d/` or root Abyss Haven files.
+- **Standalone Project:** Godot Engine `4.7.2.stable.official.ed1daf0bf` (`Forward Plus`), launchable via `VucXanh/CHOI_VUC_XANH.bat` (`%~dp0` project path).
+- **Save Isolation & Corrupt-Save Protection (`scripts/core/save_manager.gd`, `scripts/main.gd`):**
+  - `SaveManager.save_path` / `backup_path` are configurable; `SaveManager.configure_test_run("<run_id>")` redirects test saves into `user://tests/<run_id>/` and `cleanup_test_run()` removes only test artifacts.
+  - `SaveManager.load_state_detailed()` validates parsed save schemas, recovers automatically from `.bak.json` on corrupt primary saves without promoting corrupt primaries or erasing files, and `MainScene.continue_saved_game()` aborts safely without calling `start_new_game()` or overwriting corrupt saves when both primary and backup are unreadable.
+- **Verification Results (`VucXanh/`, Godot `4.7.2.stable.official`, exit codes checked individually):**
+  - `tests/collision_repro_test.gd` (`--headless`): **22/22 PASS (`EXIT_CODE=0`)** covering terrain/boulder/arch/shipwreck hull, stairs & doorway seams, locked vs cut cargo hatch, and pre-save/post-load modular house walls/stairs/doorways.
+  - `tests/collision_repro_test.gd -- --inject-defect` (`--headless`): **15 passed / 2 failed (`EXIT_CODE=1`)** proving pass-through defects cause a deterministic test failure.
+  - `tests/route_smoke_test.gd` (`--headless`): **10/10 PASS (`EXIT_CODE=0`)**.
+  - `tests/full_game_suite_test.gd` (`--headless`): **34/34 PASS (`EXIT_CODE=0`)** covering inventory weight/transfers, cancel/dismantle/relocate refunds, station crafting, save/reload chest & station reuse, locked/cut hatch collisions, and Signal Tower repair.
+  - `tests/save_isolation_test.gd` (`--headless`): **21/21 PASS (`EXIT_CODE=0`)**, proving real `user://vuc_xanh_v2_save.json` & `.bak.json` SHA256 hashes remain byte-for-byte identical across isolated runs, abort cleanup, and corruption tests.
+  - `tests/windowed_verify_test.gd` (Windowed Forward+ Vulkan GPU `1280×720`, `NVIDIA GeForce GTX 1050 Ti`): **17/17 PASS (`EXIT_CODE=0`)**.
+- **Human Playtest Status:** Automated headless and automated windowed Vulkan GPU tests passed; full 2–3 hour manual human playthrough has not yet been executed in this session.
+
+---
+
 # Session Handoff — VỰC XANH (P0 & P1) + Abyss Haven Reference
 
 **Last updated:** 2026-11-25  

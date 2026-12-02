@@ -1,0 +1,39 @@
+# VỰC XANH — Playable First-Person Survival & Base-Building Game (`VucXanh/`)
+
+Standalone Godot Engine `4.7.2.stable.official` (`Forward Plus`) first-person survival, modular base-building, and diving progression game, preserved independently from `game3d/` and the root Abyss Haven prototype at `D:\Game Promts`.
+
+## How to Launch
+- Double-click **`CHOI_VUC_XANH.bat`** inside `D:\Game Promts\VucXanh\` (or run `Godot_v4.7.2-stable_win64.exe --path "D:\Game Promts\VucXanh"`).
+- Saves persist cleanly under `user://vuc_xanh_v2_save.json` (with `.bak.json` backup), supporting both **Continue (`Tiếp tục`)** and **New Game (`Chơi mới`)**.
+- Automated tests isolate saves under `user://tests/<run_id>/` via `SaveManager.configure_test_run()` and never mutate or delete player saves; corrupt primary saves recover cleanly from `.bak.json` without erasing or overwriting corrupt files.
+
+## Play Guide & Progression Loop
+1. **Controls:**
+   - `W A S D`: Walk on island/house/pier; 3D swim toward look direction underwater
+   - `Mouse`: Free first-person look (`Esc` pauses / releases cursor)
+   - `Shift`: Sprint / Fast swim · `Space` / `Ctrl`: Jump or ascend / descend
+   - `E`: Pick up items, drink at NW Freshwater Spring, open Chest/Campfire/Workbench, collect Water Collector, pump O₂ at Air Pump, cut Wreck Hatch, or repair Hilltop Signal Tower
+   - `1`: Empty centered hand · `2` / `F`: Dive Torch on/off · `3`: Quick Eat · `4`: Quick Drink · `5`: Dive Cutter · `6` / `B`: Build Mode
+   - Build Mode (`[B]`): `R` rotate 90° · `Left-Click` confirm placement · `Right-Click` / `Esc` cancel · `V` relocate existing piece · `X` dismantle (100% material refund)
+   - `Tab` / `I`: Bag, Chest Transfers & Recipe Crafting · `F5`: Quick Save
+2. **Recommended Progression:**
+   - **Starter Camp:** Gather driftwood, stone, plant fiber, and coconuts on the sandy beach (plus fresh water at the NW **Suối nước ngọt**). Press `[B]` to build a walkable **Foundation, Floor, Walls, Passable Doorway, Roof, and Stairs**, plus **Chest**, **Campfire**, and **Rainwater Collector**.
+   - **Shallow Salvage (Lagoon Rescue Boat ~4.4m):** Swim down the pier into the turquoise lagoon toward the orange **Rescue Boat** to collect `Mô-đun cắt`, `Mảnh đồng`, and `Cao su`.
+   - **Home Upgrades:** Build a **Workbench** & **Manual Air Pump** (`Trạm bơm khí tay` refills tank O₂ separately from surfacing breath hold). Craft the **Dive Cutter `[5]`**, **Upgraded O₂ Tank**, **Fins**, **Cargo Pack**, and **High-Output Torch**.
+   - **Deep Reef & Shipwreck (~8–10m):** Swim through the coral-framed **Reef Arch** to the **Hero Shipwreck**, cut open the locked steel **Cargo Hatch** using **Dive Cutter `[5]`**, retrieve `Lõi tín hiệu`, and repair the **Signal Tower** on the west ridge (with free exploration and building afterward).
+
+## Verified Route Collision Fixes (`tests/collision_repro_test.gd` & `tests/full_game_suite_test.gd`)
+Reproduced and resolved the baseline pass-through and doorway/stair blockers before expansion:
+- **`_add_solid_mesh()` boulders & reef pillars (`CoastalBoulder`, `ReefArchPillar`):** Previously spawned `StaticBody3D` without `CollisionShape3D`, allowing walking/swimming through solid stone. Added `create_convex_collision()`.
+- **`rock_arch` & `wreck_hull` (`ReefArchCrown_FastSwim`, `ShipwreckHull_FastSwimDiag`):** Previously visual-only `MeshInstance3D`, allowing fast-swim pass-through into crown and starboard hull. Added `create_trimesh_collision()` while preserving open arch tunnel & cutout hold doorway.
+- **Veranda / House Stairs (`ShelterStairs_Walk`, `PlacedPiece` stairs):** Discrete step risers snagged capsule feet; paired visual steps with smooth sloped `BoxShape3D` ramp colliders.
+- **Shipwreck Cargo Doorway (`ShipwreckDoorway_SwimIn`):** Expanded doorway clearance to `2.9m × 2.3m` and lowered diver swim capsule (`0.32m` radius, `1.52m` height, `safe_margin = 0.015`, `max_slides = 6`).
+- **Modular House Pieces & Post-Load / Post-Cut Collision:** Verified player-built `foundation`, `floor`, `wall`, `doorway` (open center gap), `roof`, `stairs`, and stations retain solid/passable collisions immediately, after save/reload, and after cutting open `LockedCargoHatch`.
+
+## Automated Verification Results (Godot 4.7.2)
+- `tests/collision_repro_test.gd`: **22/22 PASS** (exits non-zero on any pass-through/blocker defect; verified with `--inject-defect` failure-injection proof -> **15 passed / 2 failed, EXIT_CODE=1**)
+- `tests/route_smoke_test.gd`: **10/10 PASS** (centered hand/torch pose, hotbar gap, pier walk, O₂ & depth HUD, wreck doorway trigger)
+- `tests/full_game_suite_test.gd`: **34/34 PASS** (inventory weight/transfers, cancel/dismantle/relocate safety, station loop, save/reload house + chest + station reuse, locked/opened hatch collisions, and Signal Tower completion)
+- `tests/save_isolation_test.gd`: **21/21 PASS** (real SHA256 save preservation, abort safety, corrupt-primary backup recovery, corrupt-all safe abort)
+- `tests/windowed_verify_test.gd` (Windowed Forward+ Vulkan GPU `1280×720`, `NVIDIA GeForce GTX 1050 Ti`): **17/17 PASS** (renders valid `1280×720` viewport, real `continue_saved_game()` reload, chest/station reuse, pier swim-to-shore, modular house & wreck hatch collision)
+- *Note on Playtime:* Full 2–3 hour human playtest pacing and live manual play session have not yet been executed; all progression, pacing constants (`HUNGER_DRAIN_PER_SEC`, `THIRST_DRAIN_PER_SEC`, `COLLECTOR_BOTTLE_INTERVAL_SECONDS`), and full-loop transitions were verified deterministically via headless & automated windowed GPU runs.

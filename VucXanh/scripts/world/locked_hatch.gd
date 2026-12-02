@@ -1,0 +1,88 @@
+class_name LockedHatch
+extends StaticBody3D
+
+## Steel cargo hatch inside HeroShipwreck doorway.
+## Blocks physical entry when locked; switches cleanly open when cut with crafted Dive Cutter [5].
+
+var is_cut: bool = false
+var _door_mesh: MeshInstance3D
+var _door_col: CollisionShape3D
+var _lock_mat: ShaderMaterial
+
+
+func configure(p_cut: bool = false) -> void:
+	is_cut = p_cut
+	collision_layer = 0 if is_cut else (1 | 8)
+	collision_mask = 0
+
+	var frame_mat := load("res://assets/materials/mat_wreck_trim.tres")
+	var door_mat := load("res://assets/materials/mat_wreck_bay_dark.tres")
+
+	var sh := load("res://assets/shaders/gouache_surface.gdshader")
+	_lock_mat = ShaderMaterial.new()
+	_lock_mat.shader = sh
+	_lock_mat.set_shader_parameter("lit_color", Color("#EC7D52"))
+	_lock_mat.set_shader_parameter("shadow_color", Color("#8E3C26"))
+	_lock_mat.set_shader_parameter("grain_tex", load("res://assets/textures/painterly_grain.png"))
+	_lock_mat.set_shader_parameter("emission_color", Color("#EC7D52"))
+	_lock_mat.set_shader_parameter("emission_strength", 0.55)
+
+	_door_mesh = MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(2.85, 2.24, 0.16)
+	_door_mesh.mesh = bm
+	_door_mesh.material_override = door_mat
+	add_child(_door_mesh)
+
+	for sx in [-0.78, 0.78]:
+		var s := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.14, 2.15, 0.22)
+		s.mesh = sm
+		s.position = Vector3(sx, 0.0, 0.0)
+		s.material_override = frame_mat
+		_door_mesh.add_child(s)
+
+	var lock_bar := MeshInstance3D.new()
+	var lbm := BoxMesh.new()
+	lbm.size = Vector3(1.80, 0.24, 0.28)
+	lock_bar.mesh = lbm
+	lock_bar.material_override = _lock_mat
+	_door_mesh.add_child(lock_bar)
+
+	var wheel := MeshInstance3D.new()
+	var wm := CylinderMesh.new()
+	wm.top_radius = 0.28
+	wm.bottom_radius = 0.28
+	wm.height = 0.16
+	wheel.mesh = wm
+	wheel.position = Vector3(0.0, 0.0, -0.16)
+	wheel.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	wheel.material_override = _lock_mat
+	_door_mesh.add_child(wheel)
+
+	_door_col = CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(2.90, 2.28, 0.34)
+	_door_col.shape = bs
+	add_child(_door_col)
+
+	set_cut_open(is_cut)
+
+
+func set_cut_open(open_now: bool) -> void:
+	is_cut = open_now
+	visible = not is_cut
+	collision_layer = 0 if is_cut else (1 | 8)
+	if _door_col != null:
+		_door_col.set_deferred("disabled", is_cut)
+
+
+func get_prompt_text(has_cutter: bool, cutter_selected: bool) -> String:
+	if is_cut:
+		return ""
+	if not has_cutter:
+		return "Cửa khoang bị khóa — Cần ghép Máy cắt tại Bàn chế tạo"
+	if not cutter_selected:
+		return "Nhấn [5] chọn Máy cắt để cắt mở cửa khoang"
+	return "[E] / [Click] Dùng Máy cắt mở cửa khoang"
