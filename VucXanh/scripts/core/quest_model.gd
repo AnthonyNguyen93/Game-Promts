@@ -61,11 +61,35 @@ func compute_objective(
 	if has_module:
 		if not has_workbench or not has_air_pump:
 			stage_id = "build_workshop"
-			return {"id": "build_workshop", "text": "Dựng bàn chế tạo và trạm bơm khí [B].", "done": false}
+			var next_station := "workbench" if not has_workbench else "air_pump"
+			return {"id": stage_id, "text": _build_step(next_station, bag, chest), "done": false}
 		stage_id = "craft_cutter"
-		return {"id": "craft_cutter", "text": "Mở Bàn chế tạo [E] để ghép Máy cắt cầm tay.", "done": false}
+		var cutter_hint := "Mở Bàn chế tạo [E] để ghép Máy cắt cầm tay."
+		if InventoryContainer.count_combined("quartz_crystal", bag, chest) == 0:
+			cutter_hint = "Tìm Thạch anh quanh vòm đá để chế Máy cắt."
+		return {"id": stage_id, "text": cutter_hint, "done": false}
 	if not has_shelter_part or not has_chest or not has_campfire:
 		stage_id = "build_camp"
-		return {"id": "build_camp", "text": "Gom vật liệu trên bờ. Dựng nền, rương và bếp [B].", "done": false}
+		var next_piece := "foundation"
+		if has_shelter_part:
+			next_piece = "chest" if not has_chest else "campfire"
+		var camp_hint := _build_step(next_piece, bag, chest)
+		if not has_shelter_part:
+			camp_hint += "\nDừa [3/4] · Suối Tây Bắc [E]"
+		return {"id": stage_id, "text": camp_hint, "done": false}
 	stage_id = "salvage_rescue_boat"
-	return {"id": "salvage_rescue_boat", "text": "Lấy mô-đun cắt ở xuồng cứu hộ, sâu khoảng 4 m.", "done": false}
+	return {"id": stage_id, "text": "Từ cầu tàu, lặn tới xuồng cứu hộ (~4 m). Lấy mô-đun cắt, đồng và cao su.", "done": false}
+
+
+func _build_step(piece_id: String, bag: InventoryContainer, chest: InventoryContainer) -> String:
+	var piece: Dictionary = GameConfig.BUILD_PIECES[piece_id]
+	var costs: Dictionary = piece["cost"]
+	var missing: Array[String] = []
+	for item_id in costs:
+		var need := int(costs[item_id]) - InventoryContainer.count_combined(String(item_id), bag, chest)
+		if need > 0:
+			missing.append("%d %s" % [need, String(GameConfig.ITEMS[item_id]["name"]).to_lower()])
+	var hint := "Dựng %s [B]." % String(piece["name"]).to_lower()
+	if not missing.is_empty():
+		hint += " Thiếu %s." % ", ".join(missing)
+	return hint

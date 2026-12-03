@@ -32,6 +32,24 @@ func _run() -> void:
 	var h := main.hud
 	var w := main.world
 
+	_check("3 gỗ trôi" in h._objective_label.text and "Suối Tây Bắc" in h._objective_label.text,
+		"Fresh spawn shows the first build cost and where to drink")
+	d.survival.tank_air_seconds = 10.0
+	h.apply_state(d.get_hud_state())
+	_check(h._o2_bar.value == 10.0 and not h._depth_row.visible and "hồi hơi" in h._alert_label.text,
+		"At the surface a nearly empty tank is visible even with full lungs")
+	d.survival.refill_air_tank()
+
+	var camp_pos := Vector3(-20.0, 1.5, 12.0)
+	for piece_id in ["foundation", "chest", "campfire"]:
+		w.spawn_placed_piece(piece_id, camp_pos, 0.0)
+		camp_pos.x -= 3.0
+	h.apply_state(d.get_hud_state())
+	_check("Xuồng: Đông" in h._objective_label.text and "đồng và cao su" in h._objective_label.text,
+		"After building the camp the HUD shows the boat bearing and salvage to collect")
+	w.clear_placed_pieces()
+	await _step_physics(1)
+
 	# Layout in the reference viewport, including the visible content of the sprite.
 	var vp := h.get_viewport_rect().size
 	var grip := h._vm_sprite.get_global_transform() * (h._vm_sprite.size * Vector2(0.5, 0.65))

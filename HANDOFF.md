@@ -1,3 +1,14 @@
+# Cloud · Chuẩn bị chuyến lặn đầu (2026-12-03)
+
+- Nhánh `feat/vucxanh-visual-playtest`, tiếp tục từ `d241697b69556cc616106a5c606677a268128398`. Chỉ sửa dự án Godot `VucXanh/`.
+- HUD hướng dẫn dựng từng món và hiện lượng vật liệu còn thiếu. Lúc mới chơi có chỉ dẫn dừa và suối Tây Bắc. Khi trại đủ, HUD báo hướng và khoảng cách ngang tới xuồng cứu hộ, cùng ba thứ nên mang về: mô-đun cắt, đồng và cao su. Nếu thiếu thạch anh để chế máy cắt, mục tiêu chỉ vùng vòm đá.
+- Đồng hồ hiện lượng khí trong bình cả khi ở trên mặt nước, nhắc nạp nếu sắp cạn và hiển thị thời gian thở ước tính ở độ sâu hiện tại khi lặn. Cảnh báo dưới nước vẫn có dự phòng để ra khỏi khoang. Nạp save v2 giữ lượng khí đã lưu: ca hồi quy ghi 100 giây trong bình lớn, bản cũ đọc thành 165 giây, bản sửa đọc đúng 100 giây. Chế bình mới và dùng trạm bơm vẫn hoạt động.
+- Kiểm tra bằng Godot `4.7.2.stable.official.ed1daf0bf`, dữ liệu XDG tạm và save của từng suite cách ly. Từ gốc repo chạy `godot --headless --path VucXanh --import`, rồi `godot --headless --path VucXanh --script res://tests/<suite>.gd`. Mốc ban đầu 90/90. Sau sửa: `route_smoke_test` 13/13, `collision_repro_test` 22/22, `full_game_suite_test` 34/34, `save_isolation_test` 24/24. Import lần đầu trên checkout chưa có cache báo thiếu font đã nhập; import tiếp theo sạch sau khi Godot tạo cache.
+- Điều khiển trực tiếp cửa sổ Cloud với save riêng: vào Chơi mới, đi ở bãi và mở chế độ xây trên bản cũ; trên bản sửa đọc chi phí nền và bình đầy, đi ra đầm cạnh cầu tàu, lặn tới độ sâu hiển thị 2,5 m rồi trồi lên và bơi về phía cầu tàu. Đã thấy bình còn 110/120 giây sau khi trồi. Chưa hoàn thành bằng tay các bước kiếm đồ ăn/nước, dựng trại, lấy đồ ở xuồng hoặc đi hết tàu đắm và tháp. Đường mở khoang, lấy lõi và sửa tháp đã qua suite tự động.
+- Mở bản mới bằng `godot --path VucXanh` từ nhánh này. Chưa dựng bản Web hay cập nhật Site trong phiên Cloud. Việc tiếp theo là chơi tay trọn tuyến từ save mới, ghi lượng khí và đồ mang về ở xuồng, rồi kiểm tra xem bàn chế tạo, trạm bơm và bình lớn có tạo ra lựa chọn rõ ràng cho chuyến sau.
+
+---
+
 # Tiếp tục Vực Xanh trên cloud
 
 Dùng repo `AnthonyNguyen93/Game-Promts`, nhánh `feat/vucxanh-visual-playtest`, thư mục Godot `VucXanh/`. Đây là bản 3D có asset, HUD và công cụ dựng web hiện hành. Các mục lịch sử bên dưới vẫn ghi tên nhánh cũ ở thời điểm bàn giao.

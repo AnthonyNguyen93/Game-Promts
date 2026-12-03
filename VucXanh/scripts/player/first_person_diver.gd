@@ -706,7 +706,7 @@ func craft_recipe(recipe_id: String) -> Dictionary:
 	if String(rec["kind"]) == "gear":
 		var gid := String(rec["gear_id"])
 		unlocked_gear[gid] = true
-		_apply_gear_upgrades()
+		_apply_gear_upgrades(gid == "tank_o2_mk2")
 	else:
 		bag.add_item(String(rec["out_id"]), int(rec["out_qty"]))
 	status_toast.emit("Đã chế tạo %s!" % String(rec["name"]))
@@ -723,10 +723,10 @@ func has_station(station_id: String) -> bool:
 	return false
 
 
-func _apply_gear_upgrades() -> void:
+func _apply_gear_upgrades(new_tank: bool = false) -> void:
 	bag.max_weight_kg = GameConfig.MAX_BAG_WEIGHT_KG_UPGRADED if unlocked_gear.has("cargo_pack") else GameConfig.MAX_BAG_WEIGHT_KG_BASE
-	if unlocked_gear.has("tank_o2_mk2"):
-		survival.set_tank_capacity(GameConfig.TANK_AIR_MK2_SECONDS)
+	var tank_capacity := GameConfig.TANK_AIR_MK2_SECONDS if unlocked_gear.has("tank_o2_mk2") else GameConfig.TANK_AIR_BASE_SECONDS
+	survival.set_tank_capacity(tank_capacity, new_tank)
 	if dive_light != null:
 		dive_light.light_energy = 4.5 if unlocked_gear.has("dive_torch_mk2") else 3.2
 		dive_light.spot_range = 36.0 if unlocked_gear.has("dive_torch_mk2") else 26.0
@@ -840,6 +840,10 @@ func get_hud_state() -> Dictionary:
 	var yaw_deg := fposmod(rad_to_deg(atan2(fwd.x, -fwd.z)), 360.0)
 	var placed_list: Array = world_ref.placed_pieces if world_ref != null else []
 	var obj := quest.compute_objective(placed_list, bag, chest, unlocked_gear)
+	var objective_offset := Vector2.ZERO
+	if obj["id"] == "salvage_rescue_boat":
+		var to_boat := GameConfig.RESCUE_BOAT_POS - global_position
+		objective_offset = Vector2(to_boat.x, to_boat.z)
 	return {
 		"equipped_slot": equipped_slot,
 		"torch_lit": torch_lit,
@@ -848,6 +852,8 @@ func get_hud_state() -> Dictionary:
 		"o2_seconds": survival.get_total_o2_seconds(),
 		"max_o2_seconds": survival.get_max_total_o2_seconds(),
 		"tank_seconds": survival.tank_air_seconds,
+		"max_tank_seconds": survival.max_tank_air_seconds,
+		"has_air_pump": survival.tank_air_seconds <= 22.0 and has_station("air_pump"),
 		"health_pct": survival.health,
 		"hunger_pct": survival.hunger,
 		"thirst_pct": survival.thirst,
@@ -858,6 +864,7 @@ func get_hud_state() -> Dictionary:
 		"has_cutter": unlocked_gear.has("dive_cutter"),
 		"low_water_guide": survival.low_water_guide_active,
 		"objective_text": String(obj["text"]),
+		"objective_offset": objective_offset,
 		"prompt_text": current_prompt,
 		"build_active": build_mode_active,
 		"build_piece_id": selected_build_id,

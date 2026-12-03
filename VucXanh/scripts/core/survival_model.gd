@@ -46,7 +46,7 @@ func step(dt: float, p_submerged: bool, p_depth_m: float, bag_drink_count: int) 
 	# - Surfacing restores BREATH HOLD ONLY (lungs), NOT the pressurized air tank!
 	# - Pressurized air tank refills ONLY at an Air Pump station.
 	if submerged:
-		var use_rate := (1.0 + depth_meters * 0.045) * dt
+		var use_rate := air_use_per_second_at_depth(depth_meters) * dt
 		if tank_air_seconds > 0.0:
 			var from_tank := minf(tank_air_seconds, use_rate)
 			tank_air_seconds -= from_tank
@@ -68,11 +68,16 @@ func refill_air_tank() -> void:
 	breath_hold_seconds = GameConfig.BREATH_HOLD_MAX_SECONDS
 
 
-func set_tank_capacity(cap_s: float) -> void:
-	var old_max := maxf(1.0, max_tank_air_seconds)
-	var ratio := tank_air_seconds / old_max
+static func air_use_per_second_at_depth(depth_m: float) -> float:
+	return 1.0 + maxf(0.0, depth_m) * 0.045
+
+
+func set_tank_capacity(cap_s: float, newly_crafted: bool = false) -> void:
+	if newly_crafted:
+		var ratio := tank_air_seconds / maxf(1.0, max_tank_air_seconds)
+		tank_air_seconds = maxf(tank_air_seconds, cap_s * maxf(ratio, 0.75))
 	max_tank_air_seconds = cap_s
-	tank_air_seconds = clampf(max(tank_air_seconds, cap_s * maxf(ratio, 0.75)), 0.0, cap_s)
+	tank_air_seconds = clampf(tank_air_seconds, 0.0, cap_s)
 
 
 func serialize() -> Dictionary:

@@ -33,6 +33,7 @@ var _o2_section: VBoxContainer
 var _o2_label: Label
 var _o2_sec_label: Label
 var _o2_bar: ProgressBar
+var _depth_row: HBoxContainer
 var _depth_label: Label
 var _hp_label: Label
 var _hp_bar: ProgressBar
@@ -186,7 +187,13 @@ func apply_state(st: Dictionary) -> void:
 	# 2. Compass + single-line Vietnamese Objective
 	var yaw := float(st.get("yaw_deg", 0.0))
 	_compass_label.text = "·   │   %s   %03d°   │   ·" % [_cardinal_vi(yaw), posmod(roundi(yaw), 360)]
-	_objective_label.text = String(st.get("objective_text", ""))
+	var objective := String(st.get("objective_text", ""))
+	var offset: Vector2 = st.get("objective_offset", Vector2.ZERO)
+	var distance := offset.length()
+	if distance >= 2.0:
+		var bearing := fposmod(rad_to_deg(atan2(offset.x, -offset.y)), 360.0)
+		objective += "\nXuồng: %s %03d° · %d m" % [_cardinal_vi(bearing), posmod(roundi(bearing), 360), roundi(distance)]
+	_objective_label.text = objective
 
 	# 3. Look-at interaction prompt beside crosshair
 	var prompt := String(st.get("prompt_text", ""))
@@ -217,15 +224,25 @@ func apply_state(st: Dictionary) -> void:
 
 	# 5. Low-water guided alert vs O2/vitals prominence
 	var submerged := bool(st.get("submerged", false))
-	_o2_section.visible = submerged
 	var max_o2 := maxf(1.0, float(st.get("max_o2_seconds", 148.0)))
 	var o2 := clampf(float(st.get("o2_seconds", max_o2)), 0.0, max_o2)
 	var tank := float(st.get("tank_seconds", 0.0))
-	_o2_label.text = "O₂ %d%%" % roundi((o2 / max_o2) * 100.0)
-	_o2_sec_label.text = ("Bình %ds" % ceili(tank)) if tank > 0.5 else ("Nín thở %ds" % ceili(o2))
-	_o2_bar.max_value = max_o2
-	_o2_bar.value = o2
-	_depth_label.text = "Độ sâu %.1f m" % float(st.get("depth_m", 0.0))
+	var max_tank := maxf(1.0, float(st.get("max_tank_seconds", GameConfig.TANK_AIR_BASE_SECONDS)))
+	var depth := float(st.get("depth_m", 0.0))
+	var time_at_depth := o2 / SurvivalModel.air_use_per_second_at_depth(depth)
+	var air_amount := o2 if submerged else tank
+	var air_capacity := max_o2 if submerged else max_tank
+	var air_name := "O₂" if submerged else "Bình"
+	_o2_label.text = "%s %d%%" % [air_name, roundi(air_amount / air_capacity * 100.0)]
+	if submerged:
+		var oxygen_source := "Còn" if tank > 0.0 else "Nín thở"
+		_o2_sec_label.text = "%s ~%d s" % [oxygen_source, ceili(time_at_depth)]
+	else:
+		_o2_sec_label.text = "%d/%d s" % [ceili(tank), roundi(max_tank)]
+	_o2_bar.max_value = air_capacity
+	_o2_bar.value = air_amount
+	_depth_row.visible = submerged
+	_depth_label.text = "Độ sâu %.1f m" % depth
 
 	var hp := float(st.get("health_pct", 100.0))
 	var th := float(st.get("thirst_pct", 84.0))
@@ -244,13 +261,19 @@ func apply_state(st: Dictionary) -> void:
 
 	var low_w := bool(st.get("low_water_guide", false))
 	# Use a conservative ascent estimate to allow time to leave a wreck.
-	var air_to_surface := float(st.get("depth_m", 0.0)) / 2.6 * 1.3
-	if submerged and o2 <= maxf(22.0, air_to_surface + 12.0):
+	var time_to_surface := depth / 2.6 * 1.3
+	if submerged and time_at_depth <= maxf(22.0, time_to_surface + 12.0):
 		_alert_panel.visible = true
 		_alert_label.text = "▲ KHÍ THẤP  ·  [Space] Bơi lên. Ra khỏi khoang trước khi trồi lên."
 	elif low_w:
 		_alert_panel.visible = true
 		_alert_label.text = "▲ Khát nước & hết nước trong túi — Tìm Suối nước ngọt (Tây Bắc đảo) hoặc Dừa!"
+	elif not submerged and tank <= 22.0:
+		_alert_panel.visible = true
+		if bool(st.get("has_air_pump", false)):
+			_alert_label.text = "▲ Bình sắp cạn. Nạp tại trạm bơm [E] trước khi lặn."
+		else:
+			_alert_label.text = "▲ Bình sắp cạn. Trồi lên chỉ hồi hơi. Dựng trạm bơm [B] để nạp bình."
 	else:
 		_alert_panel.visible = false
 	_toast_panel.visible = _toast_timer > 0.0 and not _alert_panel.visible
@@ -440,7 +463,6 @@ func _build_compact_hud() -> void:
 
 	_o2_section = VBoxContainer.new()
 	_o2_section.add_theme_constant_override("separation", 3)
-	_o2_section.visible = false
 	var o2_row := HBoxContainer.new()
 	o2_row.add_theme_constant_override("separation", 6)
 	o2_row.add_child(_make_icon("res://assets/sprites/icon_o2.png", 26))
@@ -450,14 +472,14 @@ func _build_compact_hud() -> void:
 	o2_row.add_child(_o2_label)
 	o2_row.add_child(_o2_sec_label)
 	_o2_bar = _make_bar(Color("#46B2AA"), 148.0, 10)
-	var d_row := HBoxContainer.new()
-	d_row.add_theme_constant_override("separation", 6)
-	d_row.add_child(_make_icon("res://assets/sprites/icon_depth.png", 18))
+	_depth_row = HBoxContainer.new()
+	_depth_row.add_theme_constant_override("separation", 6)
+	_depth_row.add_child(_make_icon("res://assets/sprites/icon_depth.png", 18))
 	_depth_label = _make_label("Độ sâu 0.0 m", 15, Color("#96EDE2"), true)
-	d_row.add_child(_depth_label)
+	_depth_row.add_child(_depth_label)
 	_o2_section.add_child(o2_row)
 	_o2_section.add_child(_o2_bar)
-	_o2_section.add_child(d_row)
+	_o2_section.add_child(_depth_row)
 	vcol.add_child(_o2_section)
 
 	for row_spec in [

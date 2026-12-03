@@ -170,7 +170,7 @@ func _run() -> void:
 		if p_node is PlacedPiece and (p_node as PlacedPiece).piece_id == "air_pump":
 			reloaded_pump = p_node
 			break
-	_check(reloaded_pump != null and d2.survival.tank_air_seconds < d2.survival.max_tank_air_seconds, "Reloaded Air Pump station & depleted tank state preserved before station reuse")
+	_check(reloaded_pump != null and is_equal_approx(d2.survival.tank_air_seconds, 100.0), "Reload preserves exactly 100 seconds in upgraded tank before station reuse (%.1f s)" % d2.survival.tank_air_seconds)
 	if reloaded_pump != null:
 		d2.global_position = reloaded_pump.global_position + Vector3(0.0, 0.2, 1.8)
 		var to_rp := (reloaded_pump.global_position + Vector3(0.0, 0.45, 0.0) - d2.head_pivot.global_position).normalized()
