@@ -1,3 +1,16 @@
+# Tiếp tục Vực Xanh trên cloud
+
+Dùng repo `AnthonyNguyen93/Game-Promts`, nhánh `feat/vucxanh-visual-playtest`, thư mục Godot `VucXanh/`. Đây là bản 3D có asset, HUD và công cụ dựng web hiện hành. Các mục lịch sử bên dưới vẫn ghi tên nhánh cũ ở thời điểm bàn giao.
+
+- Đọc [README dự án](VucXanh/README.md) để mở bằng Godot 4.7.2, chạy kiểm tra và xuất bản Windows hoặc Web. Nguồn luật chơi chính nằm trong `VucXanh/scripts/data/game_config.gd`. Đặc tả thiết kế tại [docs/VUC_XANH_GAME_DESIGN_HANDOFF.md](docs/VUC_XANH_GAME_DESIGN_HANDOFF.md).
+- Dựng web với `node VucXanh/tools/export-web.mjs` từ thư mục gốc. Cần Node.js 20 trở lên và export templates đúng phiên bản Godot. Đầu ra mặc định ở `VucXanh/build/web`.
+- Bản sao sạch trên Windows đã import và xuất Web thành công. Đã xác thực WebAssembly sau giải nén và cấu hình dự án trong gói PCK. Bốn bộ kiểm tra headless qua 90/90 ca, gồm đường lặn, va chạm, toàn bộ vòng chơi và cách ly save.
+- [Link chơi thử 3D](https://vuc-xanh-playtest.kh-ng-gian-l-1577.chatgpt.site/) là Site riêng đã xuất bản. Đã xem cảnh đảo từ link và thử Chơi mới, di chuyển, mở túi đồ trên bản xuất web. Hướng dẫn cập nhật đúng Site nằm trong README dự án.
+- Save Windows dùng `user://vuc_xanh_v2_save.json` và backup. Save web nằm trong bộ nhớ của trình duyệt theo địa chỉ Site. Bàn giao này đồng bộ dự án và dữ liệu thiết kế. Tiến trình đã chơi trên một máy dùng dữ liệu của trình duyệt hoặc máy đó.
+- Việc tiếp theo là chơi trọn vòng sinh tồn bằng tay để cân bằng nhịp đi lặn, xây căn cứ và hoàn thành tháp tín hiệu.
+
+---
+
 # VỰC XANH — bản chơi thử mỹ thuật
 
 Dự án Godot nằm tại `VucXanh/`. Bản này thay bộ ảnh tay/công cụ và icon vật phẩm, thêm chất liệu gỗ, vải và đá mới, cùng mô hình tán dừa, san hô và cá. HUD tách riêng mục tiêu, la bàn và cảnh báo. Menu túi đồ và chế tạo có mục xem trước, công dụng và nguyên liệu thiếu. Trong chế độ xây, lăn chuột đổi mẫu.

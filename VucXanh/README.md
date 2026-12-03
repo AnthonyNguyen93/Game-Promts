@@ -1,10 +1,27 @@
 # VỰC XANH — Playable First-Person Survival & Base-Building Game (`VucXanh/`)
 
-Standalone Godot Engine `4.7.2.stable.official` (`Forward Plus`) first-person survival, modular base-building, and diving progression game, preserved independently from `game3d/` and the root Abyss Haven prototype at `D:\Game Promts`.
+Game Godot `4.7.2.stable.official` góc nhìn thứ nhất. Sinh tồn trên đảo, lặn tìm vật liệu quý và xây căn cứ. Nhánh hiện tại là `feat/vucxanh-visual-playtest`. Dự án nằm tại `VucXanh/`, độc lập với `game3d/` và bản thử Abyss Haven ở thư mục gốc.
+
+## Chơi trên trình duyệt
+
+Mở bản chơi thử trên máy tính bằng tài khoản ChatGPT có quyền truy cập. [Chơi Vực Xanh](https://vuc-xanh-playtest.kh-ng-gian-l-1577.chatgpt.site/)
+
+## Dựng bản web từ mã nguồn
+
+Cần Node.js 20 trở lên, Godot `4.7.2.stable.official.ed1daf0bf` và export templates cùng phiên bản. Mẫu dùng để dựng là `web_nothreads_release.zip`. Từ thư mục gốc của repo, chạy:
+
+```sh
+node VucXanh/tools/export-web.mjs
+python3 -m http.server 3000 --directory VucXanh/build/web
+```
+
+Script mặc định tìm `godot` trong `PATH`, hoặc đọc biến `GODOT_BIN`. Có thể truyền thư mục đầu ra mới và đường dẫn Godot làm hai tham số. Ví dụ trên Windows dùng `node VucXanh/tools/export-web.mjs VucXanh/build/web "C:/Godot/Godot_console.exe"`. Mở `http://localhost:3000/` hoặc dùng cổng preview của môi trường cloud. Script chuẩn bị một bản sao tạm với Compatibility/WebGL 2, xuất Web không luồng, nén WebAssembly và kèm các thông báo bản quyền. Bản chạy trực tiếp từ dự án dùng Forward Plus.
+
+Khi cập nhật link chơi thử, đóng gói đầu ra của script thành thư mục tĩnh `dist/` của Site hiện có. Site riêng `vuc-xanh-playtest` có project ID `appgprj_6b10c9f40eb481919886e54cd377b277`. Dùng Sites để lấy quyền ghi mới và cập nhật đúng Site. Tệp `.wasm-gzip.bin` là dữ liệu nén mà loader tự giải nén, nên máy chủ phục vụ tệp này như tệp nhị phân thông thường. Save web nằm trong dữ liệu của trình duyệt theo địa chỉ của Site.
 
 ## Chơi trên Windows
 
-- Bản ZIP chơi thử: giải nén và mở **`VucXanh.exe`**.
+- Giải nén bản ZIP chơi thử và mở **`VucXanh.exe`**. [Tải bản Windows](https://drive.google.com/file/d/1OIe7OJqDkG_9k0fvmuRXz0k3EqiEDuGW/view?usp=drivesdk)
 - Chạy từ mã nguồn: nhấp đúp **`CHOI_VUC_XANH.bat`** trong thư mục này hoặc chạy `godot --path VucXanh` từ thư mục gốc. Dự án dùng Godot 4.7.2.
 - Saves persist cleanly under `user://vuc_xanh_v2_save.json` (with `.bak.json` backup), supporting both **Continue (`Tiếp tục`)** and **New Game (`Chơi mới`)**.
 - Automated tests isolate saves under `user://tests/<run_id>/` via `SaveManager.configure_test_run()` and never mutate or delete player saves; corrupt primary saves recover cleanly from `.bak.json` without erasing or overwriting corrupt files.
