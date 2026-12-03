@@ -48,24 +48,24 @@ func compute_objective(
 
 	if signal_repaired:
 		stage_id = "freeplay"
-		return {"id": "freeplay", "text": "Trạm tín hiệu đã hoạt động! Tự do khám phá và xây dựng.", "done": true}
+		return {"id": "freeplay", "text": "Trạm tín hiệu đã hoạt động. Tiếp tục khám phá và xây dựng.", "done": true}
 	if has_core:
 		stage_id = "repair_tower"
-		return {"id": "repair_tower", "text": "Mang Lõi tín hiệu về đồi Tây sửa Trạm phát tín hiệu [E].", "done": false}
+		return {"id": "repair_tower", "text": "Mang Lõi tín hiệu về trạm trên đồi phía Tây [E].", "done": false}
 	if wreck_hatch_cut:
 		stage_id = "claim_core"
 		return {"id": "claim_core", "text": "Bơi vào khoang tàu đắm thu hồi Lõi tín hiệu [E].", "done": false}
 	if has_cutter:
 		stage_id = "cut_wreck_hatch"
-		return {"id": "cut_wreck_hatch", "text": "Lặn qua Vòm đá, dùng Máy cắt [5] mở cửa khoang Tàu đắm.", "done": false}
+		return {"id": "cut_wreck_hatch", "text": "Qua vòm đá, dùng Máy cắt [5] mở khoang tàu.", "done": false}
 	if has_module:
 		if not has_workbench or not has_air_pump:
 			stage_id = "build_workshop"
-			return {"id": "build_workshop", "text": "Dựng Bàn chế tạo & Trạm bơm khí tay [B] trên đảo.", "done": false}
+			return {"id": "build_workshop", "text": "Dựng bàn chế tạo và trạm bơm khí [B].", "done": false}
 		stage_id = "craft_cutter"
 		return {"id": "craft_cutter", "text": "Mở Bàn chế tạo [E] để ghép Máy cắt cầm tay.", "done": false}
 	if not has_shelter_part or not has_chest or not has_campfire:
 		stage_id = "build_camp"
-		return {"id": "build_camp", "text": "Gom gỗ/đá quanh bờ, nhấn [B] dựng Nền, Rương và Bếp lửa.", "done": false}
+		return {"id": "build_camp", "text": "Gom vật liệu trên bờ. Dựng nền, rương và bếp [B].", "done": false}
 	stage_id = "salvage_rescue_boat"
-	return {"id": "salvage_rescue_boat", "text": "Xuống cầu tàu lặn tới Xuồng cứu hộ (~4m) lấy Mô-đun cắt.", "done": false}
+	return {"id": "salvage_rescue_boat", "text": "Lấy mô-đun cắt ở xuồng cứu hộ, sâu khoảng 4 m.", "done": false}

@@ -105,10 +105,17 @@ func _build_item_visual() -> void:
 			cm.height = 0.85
 			mi.mesh = cm
 			mi.rotation_degrees = Vector3(0.0, 25.0, 90.0)
+			_add_prop_box(Vector3(0.12, 0.065, -0.045), Vector3(0.29, 0.075, 0.065), "mat_wood_dark", -35.0)
 		"stone":
 			mi.mesh = load("res://assets/models/boulder_a.tres")
 			mi.scale = Vector3(0.28, 0.25, 0.26)
 			mat = load("res://assets/materials/mat_coastal_stone.tres")
+			var pebble := MeshInstance3D.new()
+			pebble.mesh = load("res://assets/models/boulder_b.tres")
+			pebble.material_override = mat
+			pebble.scale = Vector3(0.14, 0.12, 0.17)
+			pebble.position = Vector3(0.21, -0.03, 0.12)
+			add_child(pebble)
 		"plant_fiber":
 			mi.mesh = load("res://assets/models/leaf_cluster.tres")
 			mi.scale = Vector3(0.32, 0.28, 0.32)
@@ -117,17 +124,23 @@ func _build_item_visual() -> void:
 			var s := SphereMesh.new()
 			s.radius = 0.19
 			s.height = 0.36
+			s.radial_segments = 9
+			s.rings = 4
 			mi.mesh = s
+			mi.scale = Vector3(0.91, 1.08, 0.93)
 			mat = load("res://assets/materials/mat_foliage_green.tres")
+			_add_prop_box(Vector3(0.0, 0.17, 0.0), Vector3(0.095, 0.055, 0.095), "mat_wood_warm")
 		"raw_fish":
-			mi.mesh = load("res://assets/models/fish.tres")
+			mi.mesh = GouacheMeshes.reef_fish()
 			mi.scale = Vector3(1.15, 1.15, 1.15)
-			mat = load("res://assets/materials/mat_fish_silver.tres")
+			mat = null
 		"copper_scrap":
 			var b := BoxMesh.new()
-			b.size = Vector3(0.42, 0.18, 0.32)
+			b.size = Vector3(0.42, 0.09, 0.32)
 			mi.mesh = b
+			mi.rotation.y = 0.35
 			mat = load("res://assets/materials/mat_coral_orange.tres")
+			_add_prop_box(Vector3(0.07, 0.075, 0.02), Vector3(0.40, 0.055, 0.12), "mat_wreck_trim", 18.0)
 		"rubber":
 			var t := TorusMesh.new()
 			t.inner_radius = 0.12
@@ -139,19 +152,43 @@ func _build_item_visual() -> void:
 			p.top_radius = 0.02
 			p.bottom_radius = 0.16
 			p.height = 0.48
+			p.radial_segments = 6
 			mi.mesh = p
 			mat = load("res://assets/materials/mat_jelly_glow.tres")
+			for side in [-1.0, 1.0]:
+				var shard := MeshInstance3D.new()
+				shard.mesh = p
+				shard.material_override = load("res://assets/materials/mat_uw_rock_mid.tres")
+				shard.scale = Vector3(0.61, 0.65, 0.61)
+				shard.position = Vector3(side * 0.11, -0.10, 0.02)
+				shard.rotation.z = side * -0.36
+				add_child(shard)
 		"coral_sample":
-			mi.mesh = load("res://assets/models/coral_fan.tres")
+			mi.mesh = GouacheMeshes.branching_coral()
 			mi.scale = Vector3(0.42, 0.42, 0.42)
 			mat = load("res://assets/materials/mat_coral_orange.tres")
 		"cutter_module", "signal_core":
 			var c := BoxMesh.new()
-			c.size = Vector3(0.46, 0.34, 0.36)
+			c.size = Vector3(0.57, 0.26, 0.38)
 			mi.mesh = c
-			mat = load("res://assets/materials/mat_lantern_warm.tres")
+			mat = load("res://assets/materials/mat_wreck_trim.tres")
+			var indicator := "mat_jelly_glow" if item_id == "signal_core" else "mat_lantern_warm"
+			_add_prop_box(Vector3(0.0, 0.16, 0.0), Vector3(0.26, 0.07, 0.19), indicator)
+			for side in [-1.0, 1.0]:
+				_add_prop_box(Vector3(side * 0.23, 0.10, 0.0), Vector3(0.075, 0.13, 0.40), "mat_wood_warm")
 	mi.material_override = mat
 	add_child(mi)
+
+
+func _add_prop_box(at: Vector3, dimensions: Vector3, material_name: String, heading: float = 0.0) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.position = at
+	part.rotation_degrees.y = heading
+	part.material_override = load("res://assets/materials/%s.tres" % material_name)
+	add_child(part)
 
 
 func _build_spring_visual() -> void:

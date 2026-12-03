@@ -32,14 +32,13 @@ func _run() -> void:
 	var h := main.hud
 	var w := main.world
 
-	# 1. Centered hand & hotbar layout geometry check at 1280x720
-	var vm_rect := h._vm_sprite.get_rect()
-	var vm_center_x := vm_rect.position.x + vm_rect.size.x * 0.5
-	var hotbar_left := h._hotbar_root.position.x
-	print("[INFO] vp=", h.get_viewport_rect().size, " vm_rect=", vm_rect, " hotbar_rect=", h._hotbar_root.get_rect())
-	_check(absf(vm_center_x - h.get_viewport_rect().size.x * 0.5) < 35.0, "Hand viewmodel enters horizontally centered below crosshair (center_x=%.1f)" % vm_center_x)
-	_check(vm_rect.position.y >= h.get_viewport_rect().size.y * 0.56, "Aiming point stays clear above hand/torch (top=%.1f)" % vm_rect.position.y)
-	_check(hotbar_left - (vm_rect.position.x + vm_rect.size.x) >= 35.0, "Generous gap between centered hand and hotbar (gap=%.1f)" % (hotbar_left - (vm_rect.position.x + vm_rect.size.x)))
+	# Layout in the reference viewport, including the visible content of the sprite.
+	var vp := h.get_viewport_rect().size
+	var grip := h._vm_sprite.get_global_transform() * (h._vm_sprite.size * Vector2(0.5, 0.65))
+	var tool_tip := h._vm_sprite.get_global_transform() * (h._vm_sprite.size * Vector2(0.46, 0.4))
+	_check(grip.x > vp.x * 0.75, "Tool grip sits on the right")
+	_check(tool_tip.y > vp.y * 0.58, "Tool tip stays below the aiming point")
+	_check(grip.x > h._hotbar_root.get_global_rect().end.x + 32.0, "Hand stays clear of the hotbar")
 
 	# 2. Hand/torch pose switching & dive light toggle
 	d.select_empty_hand()

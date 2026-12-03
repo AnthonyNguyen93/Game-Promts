@@ -1,238 +1,288 @@
 class_name InventoryCraftPanel
 extends Control
 
-## Compact gouache modal for Weight-Limited Bag, Chest Transfers, Split Stacks,
-## Campfire Cooking, and Workbench Gear Crafting (showing exact Have / Need per ingredient).
-
 signal close_requested
+
+const TITLES := {"bag": "Túi đồ", "chest": "Rương", "campfire": "Bếp lửa", "workbench": "Bàn chế tạo"}
+const BENEFITS := {
+	"cook_fish": "Nấu cá tươi thành bữa ăn dùng cho chuyến lặn.",
+	"boil_coconut": "Lọc dừa thành nước sạch để mang theo.",
+	"craft_dive_cutter": "Mở cửa khoang tàu đắm. Trang bị bằng phím 5.",
+	"craft_tank_mk2": "Tăng dung tích bình khí từ 120 lên 220 giây.",
+	"craft_dive_fins": "Tăng tốc độ bơi thường 28% và bơi nhanh 22%.",
+	"craft_cargo_pack": "Tăng tải trọng từ 20 lên 32 kg.",
+	"craft_torch_mk2": "Tăng tầm chiếu sáng từ 26 lên 36 m.",
+}
 
 var _diver: FirstPersonDiver
 var _active_tab: String = "bag"
-
-var _backdrop: ColorRect
-var _tab_buttons: Dictionary = {}
-var _weight_lbl: Label
-var _bag_grid: GridContainer
-var _chest_box: VBoxContainer
-var _chest_grid: GridContainer
-var _recipe_list: VBoxContainer
-var _info_lbl: Label
+var _selected_slot := -1
+var _selected_chest := false
+var _selected_recipe := ""
+var _tabs: Dictionary = {}
+var _weight: Label
+var _list: VBoxContainer
+var _detail: VBoxContainer
+var _feedback: Label
+var _title: Label
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	visible = false
+	hide()
 	_build_ui()
 
 
-func bind_diver(d: FirstPersonDiver) -> void:
-	_diver = d
+func bind_diver(diver: FirstPersonDiver) -> void:
+	_diver = diver
+
+
+func _input(event: InputEvent) -> void:
+	if visible and (event.is_action_pressed("pause_game") or event.is_action_pressed("toggle_bag")):
+		get_viewport().set_input_as_handled()
+		close_panel()
 
 
 func open_tab(tab_id: String) -> void:
-	if tab_id.is_empty():
-		visible = false
+	if not TITLES.has(tab_id):
 		return
-	_active_tab = tab_id
-	visible = true
+	_select_tab(tab_id)
+	show()
 	refresh()
+	(_tabs[tab_id] as Button).grab_focus()
 
 
 func close_panel() -> void:
-	visible = false
+	hide()
 	close_requested.emit()
 
 
 func refresh() -> void:
 	if not visible or _diver == null:
 		return
-	for k in _tab_buttons.keys():
-		(_tab_buttons[k] as Button).modulate = Color("#FFE39F") if k == _active_tab else Color(0.84, 0.92, 0.94, 0.85)
-
-	_weight_lbl.text = "Túi: %.1f / %.1f kg" % [_diver.bag.get_total_weight_kg(), _diver.bag.max_weight_kg]
-	_populate_grid(_bag_grid, _diver.bag, true)
-	_chest_box.visible = (_active_tab == "chest")
-	if _chest_box.visible:
-		_populate_grid(_chest_grid, _diver.chest, false)
-	_populate_recipes()
-
-
-func _populate_grid(grid: GridContainer, box: InventoryContainer, is_bag: bool) -> void:
-	for c in grid.get_children():
-		c.queue_free()
-	for i in box.slots.size():
-		var slot: Dictionary = box.slots[i]
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(138, 42)
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if slot.is_empty():
-			btn.text = "· Trống ·"
-			btn.disabled = true
-		else:
-			var iid := String(slot["item_id"])
-			var spec: Dictionary = GameConfig.ITEMS[iid]
-			btn.icon = load("res://assets/sprites/%s.png" % String(spec["icon"]))
-			btn.expand_icon = true
-			btn.text = "%s x%d" % [String(spec["name"]), int(slot["qty"])]
-			var idx := i
-			btn.pressed.connect(func():
-				if _active_tab == "chest":
-					var dst := _diver.chest if is_bag else _diver.bag
-					var res := InventoryContainer.transfer_slot(box, idx, dst, -1)
-					_info_lbl.text = String(res["reason"])
-				elif is_bag:
-					var res := _diver.use_bag_slot(idx)
-					if not bool(res["ok"]):
-						if box.split_slot(idx):
-							_info_lbl.text = "Đã chia đôi ngăn."
-						else:
-							_info_lbl.text = String(res["reason"])
-				refresh()
-			)
-		grid.add_child(btn)
+	_title.text = TITLES[_active_tab]
+	_weight.text = "%.1f / %.1f kg" % [_diver.bag.get_total_weight_kg(), _diver.bag.max_weight_kg]
+	for key: String in _tabs:
+		var tab := _tabs[key] as Button
+		tab.self_modulate = DiveTheme.SEA if key == _active_tab else Color.WHITE
+		tab.disabled = key != "bag" and not _diver.has_station(key)
+		tab.tooltip_text = "Dựng %s bằng phím B để mở." % TITLES[key] if tab.disabled else ""
+	_clear(_list)
+	_clear(_detail)
+	if _active_tab in ["bag", "chest"]:
+		_show_items(_diver.bag, false)
+		if _active_tab == "chest":
+			_show_items(_diver.chest, true)
+		_show_item_detail()
+	else:
+		_show_recipes()
+		_show_recipe_detail()
 
 
-func _populate_recipes() -> void:
-	for c in _recipe_list.get_children():
-		c.queue_free()
-	var filter_station := "campfire" if _active_tab == "campfire" else ("workbench" if _active_tab == "workbench" else "all")
-	for rid in GameConfig.RECIPES.keys():
-		var rec: Dictionary = GameConfig.RECIPES[rid]
-		var st_req := String(rec["station"])
-		if filter_station != "all" and st_req != filter_station:
+func _select_tab(tab: String) -> void:
+	_active_tab = tab
+	_selected_slot = -1
+	_selected_recipe = ""
+	_feedback.text = ""
+	refresh()
+
+
+func _show_items(box: InventoryContainer, in_chest: bool) -> void:
+	_list.add_child(DiveTheme.label("Trong rương" if in_chest else "Trong túi", 14, DiveTheme.MIST))
+	var occupied := 0
+	for index in box.slots.size():
+		var entry: Dictionary = box.slots[index]
+		if entry.is_empty():
 			continue
-		var is_owned := String(rec["kind"]) == "gear" and _diver.unlocked_gear.has(String(rec["gear_id"]))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-
-		var ico := TextureRect.new()
-		ico.texture = load("res://assets/sprites/%s.png" % String(rec["icon"]))
-		ico.custom_minimum_size = Vector2(28, 28)
-		ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ico.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
-		row.add_child(ico)
-
-		var parts: Array[String] = []
-		var can_craft := not is_owned
-		var ing: Dictionary = rec["ingredients"]
-		for k in ing.keys():
-			var have := InventoryContainer.count_combined(String(k), _diver.bag, _diver.chest)
-			var need := int(ing[k])
-			if have < need:
-				can_craft = false
-			parts.append("%s %d/%d" % [String(GameConfig.ITEMS[k]["name"]), have, need])
-
-		var lbl := Label.new()
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var st_tag := "[Bếp]" if st_req == "campfire" else "[Bàn chế tạo]"
-		lbl.text = "%s %s — %s" % [st_tag, String(rec["name"]), ", ".join(parts)]
-		lbl.add_theme_font_size_override("font_size", 12)
-		lbl.add_theme_color_override("font_color", Color("#9EEAE0") if is_owned else (Color("#EBF7E6") if can_craft else Color("#F49D88")))
-		row.add_child(lbl)
-
-		var cbtn := Button.new()
-		cbtn.custom_minimum_size = Vector2(96, 30)
-		cbtn.text = "Đã có" if is_owned else "Chế tạo"
-		cbtn.disabled = is_owned or not can_craft
-		var r_key := String(rid)
-		cbtn.pressed.connect(func():
-			var res := _diver.craft_recipe(r_key)
-			_info_lbl.text = String(res.get("reason", "Đã chế tạo xong!")) if not bool(res["ok"]) else "Đã chế tạo thành công!"
+		occupied += 1
+		var spec: Dictionary = GameConfig.ITEMS[entry["item_id"]]
+		var button := DiveTheme.button("%s   ×%d" % [spec["name"], entry["qty"]], index == _selected_slot and in_chest == _selected_chest)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.icon = DiveTheme.icon(spec["icon"])
+		button.add_theme_constant_override("icon_max_width", 25)
+		button.pressed.connect(func():
+			_selected_slot = index
+			_selected_chest = in_chest
+			_feedback.text = ""
 			refresh()
+			_focus_detail()
 		)
-		row.add_child(cbtn)
-		_recipe_list.add_child(row)
+		_list.add_child(button)
+	if occupied == 0:
+		_list.add_child(DiveTheme.label("Trống", 14, DiveTheme.MIST))
+
+
+func _show_item_detail() -> void:
+	var box := _diver.chest if _selected_chest else _diver.bag
+	if _selected_slot < 0 or _selected_slot >= box.slots.size() or box.slots[_selected_slot].is_empty():
+		_detail.add_child(_wrapped("Chọn một món để xem khối lượng và thao tác có thể dùng."))
+		return
+	var entry: Dictionary = box.slots[_selected_slot]
+	var item: Dictionary = GameConfig.ITEMS[entry["item_id"]]
+	_detail.add_child(DiveTheme.label(item["name"], 22))
+	_add_preview(DiveTheme.icon(item["icon"]))
+	_detail.add_child(DiveTheme.label("%.2f kg mỗi món · %d món" % [item["weight_kg"], entry["qty"]], 14, DiveTheme.MIST))
+	var hunger := float(item.get("hunger", 0.0))
+	var thirst := float(item.get("thirst", 0.0))
+	if hunger > 0.0 or thirst > 0.0:
+		_detail.add_child(_wrapped("Hồi %.0f điểm đói và %.0f điểm khát." % [hunger, thirst]))
+		if not _selected_chest:
+			_action("Ăn / uống một món", func(): _show_result(_diver.use_bag_slot(_selected_slot), "Đã dùng một món."))
+	elif item.get("quest_protected", false):
+		_detail.add_child(_wrapped("Vật phẩm nhiệm vụ. Xem mục tiêu trên HUD để biết bước tiếp theo."))
+	elif entry["item_id"] == "raw_fish":
+		_detail.add_child(_wrapped("Nấu ở bếp lửa để làm thức ăn."))
+	else:
+		_detail.add_child(_wrapped("Nguyên liệu xây dựng hoặc chế tạo."))
+	if _active_tab == "chest":
+		var destination := _diver.bag if _selected_chest else _diver.chest
+		_action("Lấy cả chồng" if _selected_chest else "Cất cả chồng", func():
+			_show_result(InventoryContainer.transfer_slot(box, _selected_slot, destination, -1), "Đã chuyển vật phẩm."))
+	if int(entry["qty"]) > 1:
+		_action("Chia đôi chồng", func():
+			_show_result({"ok": box.split_slot(_selected_slot), "reason": "Cần một ô trống để chia chồng."}, "Đã chia đôi chồng."))
+
+
+func _show_recipes() -> void:
+	for id: String in GameConfig.RECIPES:
+		var recipe: Dictionary = GameConfig.RECIPES[id]
+		if recipe["station"] != _active_tab:
+			continue
+		var button := DiveTheme.button(recipe["name"], id == _selected_recipe)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.icon = DiveTheme.icon(recipe["icon"])
+		button.add_theme_constant_override("icon_max_width", 25)
+		button.pressed.connect(func():
+			_selected_recipe = id
+			_feedback.text = ""
+			refresh()
+			_focus_detail()
+		)
+		_list.add_child(button)
+
+
+func _show_recipe_detail() -> void:
+	if _selected_recipe.is_empty():
+		_detail.add_child(_wrapped("Chọn công thức để xem công dụng và nguyên liệu còn thiếu."))
+		return
+	var recipe: Dictionary = GameConfig.RECIPES[_selected_recipe]
+	_detail.add_child(DiveTheme.label(recipe["name"], 22))
+	_add_preview(DiveTheme.icon(recipe["icon"]))
+	_detail.add_child(_wrapped(BENEFITS[_selected_recipe]))
+	_detail.add_child(DiveTheme.label("Nguyên liệu trong túi và rương", 14, DiveTheme.MIST))
+	var ready := true
+	for id: String in recipe["ingredients"]:
+		var have := InventoryContainer.count_combined(id, _diver.bag, _diver.chest)
+		var need := int(recipe["ingredients"][id])
+		var enough := have >= need
+		ready = ready and enough
+		var label := "%s   %d / %d%s" % [GameConfig.ITEMS[id]["name"], have, need, "" if enough else "   ·   Thiếu"]
+		_detail.add_child(DiveTheme.label(label, 15, DiveTheme.SEA if enough else DiveTheme.CORAL))
+	var owned: bool = recipe["kind"] == "gear" and _diver.unlocked_gear.has(recipe.get("gear_id", ""))
+	var button := _action("Đã sở hữu" if owned else "Chế tạo", func():
+		_show_result(_diver.craft_recipe(_selected_recipe), "Đã chế tạo %s." % recipe["name"]))
+	button.disabled = owned or not ready
+
+
+func _add_preview(texture: Texture2D) -> void:
+	var image := TextureRect.new()
+	image.texture = texture
+	image.custom_minimum_size = Vector2(68, 68)
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_detail.add_child(image)
+
+
+func _action(text: String, callback: Callable) -> Button:
+	var button := DiveTheme.button(text, true)
+	button.pressed.connect(callback)
+	_detail.add_child(button)
+	return button
+
+
+func _show_result(result: Dictionary, success: String) -> void:
+	var ok := bool(result.get("ok", false))
+	_feedback.text = success if ok else String(result.get("reason", "Không thể thực hiện thao tác này."))
+	_feedback.add_theme_color_override("font_color", DiveTheme.SEA if ok else DiveTheme.CORAL)
+	refresh()
+	_focus_detail()
+
+
+func _focus_detail() -> void:
+	for child in _detail.get_children():
+		if child is Button and not child.disabled:
+			child.grab_focus()
+			return
+	(_tabs[_active_tab] as Button).grab_focus()
+
+
+func _clear(container: Control) -> void:
+	for child in container.get_children():
+		container.remove_child(child)
+		child.queue_free()
+
+
+func _wrapped(text: String) -> Label:
+	var label := DiveTheme.label(text, 15, DiveTheme.MIST)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
 
 
 func _build_ui() -> void:
-	_backdrop = ColorRect.new()
-	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_backdrop.color = Color(0.04, 0.14, 0.21, 0.62)
-	add_child(_backdrop)
-
-	var cc := CenterContainer.new()
-	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_backdrop.add_child(cc)
-
+	var veil := ColorRect.new()
+	veil.color = Color("#081C29", 0.68)
+	add_child(veil)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	veil.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#102C3A", 0.95)
-	sb.border_color = Color("#46B2AA")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 16
-	sb.content_margin_right = 16
-	sb.content_margin_top = 14
-	sb.content_margin_bottom = 14
-	panel.add_theme_stylebox_override("panel", sb)
-	panel.custom_minimum_size = Vector2(820, 480)
-	cc.add_child(panel)
-
-	var root_col := VBoxContainer.new()
-	root_col.add_theme_constant_override("separation", 10)
-	panel.add_child(root_col)
-
-	var top_bar := HBoxContainer.new()
-	top_bar.add_theme_constant_override("separation", 8)
-	root_col.add_child(top_bar)
-	for td in [["bag", "Túi đồ"], ["chest", "Rương"], ["campfire", "Bếp lửa"], ["workbench", "Bàn chế tạo"]]:
-		var tb := Button.new()
-		tb.text = td[1]
-		tb.custom_minimum_size = Vector2(115, 32)
-		var t_id := String(td[0])
-		tb.pressed.connect(func():
-			_active_tab = t_id
-			refresh()
-		)
-		top_bar.add_child(tb)
-		_tab_buttons[t_id] = tb
-
-	_weight_lbl = Label.new()
-	_weight_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_weight_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	top_bar.add_child(_weight_lbl)
-
-	var close_btn := Button.new()
-	close_btn.text = "Đóng [Tab/Esc]"
-	close_btn.pressed.connect(close_panel)
-	top_bar.add_child(close_btn)
-
+	panel.custom_minimum_size = Vector2(840, 494)
+	panel.add_theme_stylebox_override("panel", DiveTheme.panel(DiveTheme.INK, Color("#4A766F"), 20))
+	center.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 14)
+	panel.add_child(column)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 14)
+	column.add_child(header)
+	_title = DiveTheme.label("Túi đồ", 28)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_title)
+	_weight = DiveTheme.label("", 15, DiveTheme.MIST)
+	header.add_child(_weight)
+	var close := DiveTheme.button("Đóng  [Tab / Esc]")
+	close.pressed.connect(close_panel)
+	header.add_child(close)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	column.add_child(tabs)
+	for id: String in TITLES:
+		var button := DiveTheme.button(TITLES[id])
+		button.pressed.connect(func(): _select_tab(id))
+		tabs.add_child(button)
+		_tabs[id] = button
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 14)
-	root_col.add_child(body)
-
-	var left_col := VBoxContainer.new()
-	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(left_col)
-	var bag_hdr := Label.new()
-	bag_hdr.text = "Túi cá nhân (Click: dùng / chuyển Rương / chia ngăn)"
-	left_col.add_child(bag_hdr)
-	_bag_grid = GridContainer.new()
-	_bag_grid.columns = 2
-	left_col.add_child(_bag_grid)
-
-	_chest_box = VBoxContainer.new()
-	_chest_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(_chest_box)
-	var ch_hdr := Label.new()
-	ch_hdr.text = "Rương chứa đồ (Click để rút về Túi)"
-	_chest_box.add_child(ch_hdr)
-	_chest_grid = GridContainer.new()
-	_chest_grid.columns = 2
-	_chest_box.add_child(_chest_grid)
-
-	var right_col := VBoxContainer.new()
-	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(right_col)
-	var rec_hdr := Label.new()
-	rec_hdr.text = "Công thức (Đang có / Cần)"
-	right_col.add_child(rec_hdr)
-	_recipe_list = VBoxContainer.new()
-	_recipe_list.add_theme_constant_override("separation", 6)
-	right_col.add_child(_recipe_list)
-
-	_info_lbl = Label.new()
-	_info_lbl.text = "Mẹo: Nguyên liệu từ Túi và Rương đều được gộp sẵn khi chế tạo & xây nhà."
-	_info_lbl.add_theme_color_override("font_color", Color("#E9DBC0"))
-	root_col.add_child(_info_lbl)
+	body.add_theme_constant_override("separation", 16)
+	column.add_child(body)
+	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(scroll)
+	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 5)
+	scroll.add_child(_list)
+	var details := PanelContainer.new()
+	details.custom_minimum_size.x = 345
+	details.add_theme_stylebox_override("panel", DiveTheme.panel(Color("#173845"), Color("#355760"), 16))
+	body.add_child(details)
+	_detail = VBoxContainer.new()
+	_detail.add_theme_constant_override("separation", 10)
+	details.add_child(_detail)
+	_feedback = _wrapped("")
+	_feedback.custom_minimum_size.y = 22
+	column.add_child(_feedback)

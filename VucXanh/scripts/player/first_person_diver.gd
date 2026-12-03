@@ -42,6 +42,7 @@ var mouse_sensitivity: float = 0.0022
 var pitch: float = 0.0
 var is_paused: bool = false
 var is_modal_open: bool = false
+var title_input_locked: bool = false
 var is_in_water_body: bool = false
 var is_submerged: bool = false
 
@@ -203,6 +204,8 @@ func _build_ghost_preview() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if title_input_locked:
+		return
 	if event.is_action_pressed("pause_game"):
 		if is_modal_open:
 			set_modal_open(false)
@@ -232,7 +235,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		vm_sway.y = clampf(vm_sway.y - mm.relative.y * 0.22, -14.0, 14.0)
 	elif event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
-		if DisplayServer.get_name() != "headless" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if build_mode_active and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var index := GameConfig.BUILD_ORDER.find(selected_build_id)
+			var direction := -1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1
+			select_build_piece(GameConfig.BUILD_ORDER[posmod(index + direction, GameConfig.BUILD_ORDER.size())])
+			get_viewport().set_input_as_handled()
+			return
+		elif DisplayServer.get_name() != "headless" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			if build_mode_active:
@@ -660,6 +669,8 @@ func use_bag_slot(slot_idx: int) -> Dictionary:
 	var t_gain := float(spec.get("thirst", 0.0))
 	if h_gain <= 0.0 and t_gain <= 0.0:
 		return {"ok": false, "reason": "Món này không ăn/uống trực tiếp được."}
+	if (h_gain <= 0.0 or survival.hunger >= GameConfig.MAX_HUNGER) and (t_gain <= 0.0 or survival.thirst >= GameConfig.MAX_THIRST):
+		return {"ok": false, "reason": "Chưa cần dùng món này."}
 	bag.remove_at(slot_idx, 1)
 	if h_gain > 0.0:
 		survival.hunger = minf(GameConfig.MAX_HUNGER, survival.hunger + h_gain)
@@ -674,6 +685,8 @@ func craft_recipe(recipe_id: String) -> Dictionary:
 	if not GameConfig.RECIPES.has(recipe_id):
 		return {"ok": false, "reason": "Công thức không tồn tại."}
 	var rec: Dictionary = GameConfig.RECIPES[recipe_id]
+	if not has_station(rec["station"]):
+		return {"ok": false, "reason": "Cần dựng %s trước." % GameConfig.BUILD_PIECES[rec["station"]]["name"]}
 	if String(rec["kind"]) == "gear":
 		var gid := String(rec["gear_id"])
 		if unlocked_gear.has(gid):
@@ -701,6 +714,15 @@ func craft_recipe(recipe_id: String) -> Dictionary:
 	return {"ok": true}
 
 
+func has_station(station_id: String) -> bool:
+	if world_ref == null:
+		return false
+	for piece in world_ref.placed_pieces:
+		if is_instance_valid(piece) and piece.piece_id == station_id:
+			return true
+	return false
+
+
 func _apply_gear_upgrades() -> void:
 	bag.max_weight_kg = GameConfig.MAX_BAG_WEIGHT_KG_UPGRADED if unlocked_gear.has("cargo_pack") else GameConfig.MAX_BAG_WEIGHT_KG_BASE
 	if unlocked_gear.has("tank_o2_mk2"):
@@ -711,7 +733,7 @@ func _apply_gear_upgrades() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if is_paused:
+	if is_paused or is_modal_open:
 		return
 
 	if not is_modal_open:

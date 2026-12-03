@@ -1,6 +1,10 @@
 class_name GouacheMeshes
 extends RefCounted
 
+static var _island_frond: ArrayMesh
+static var _reef_fish: ArrayMesh
+static var _branching_coral: ArrayMesh
+
 ## Smooth procedural ArrayMesh builders crafted for VỰC XANH's simplified gouache aesthetic.
 
 
@@ -287,6 +291,83 @@ static func build_fish() -> ArrayMesh:
 	_tri(st, Vector3(-0.05, 0.11, 0.0), Vector3(0.12, 0.20, 0.0), Vector3(0.15, 0.09, 0.0))
 	st.generate_normals()
 	return st.commit()
+
+
+static func island_frond() -> ArrayMesh:
+	if _island_frond != null:
+		return _island_frond
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_tapered_limb(surface, Vector3.ZERO, Vector3(1.35, 0.33, 0.0), 0.036, 0.025, 5)
+	_append_tapered_limb(surface, Vector3(1.35, 0.33, 0.0), Vector3(2.52, -0.09, 0.0), 0.025, 0.006, 5)
+	for i in 10:
+		var t := (float(i) + 1.0) / 11.0
+		var crown_y := sin(t * PI) * 0.36 - t * t * 0.10
+		var spread := sin(t * PI) * 0.56 + 0.03
+		var stem := Vector3(t * 2.5, crown_y, 0.0)
+		for side in [-1.0, 1.0]:
+			var tip := stem + Vector3(0.40 - t * 0.12, -0.18 - t * 0.14, spread * side)
+			var ridge := stem.lerp(tip, 0.53) + Vector3(0.014, 0.045, 0.0)
+			var front := ridge + Vector3(0.15 - t * 0.06, -0.045, 0.0)
+			var back := ridge - Vector3(0.12 - t * 0.05, 0.045, 0.0)
+			_tri(surface, stem, ridge, front)
+			_tri(surface, front, ridge, tip)
+			_tri(surface, ridge, stem, back)
+			_tri(surface, ridge, back, tip)
+	surface.generate_normals()
+	_island_frond = surface.commit()
+	return _island_frond
+
+
+static func branching_coral() -> ArrayMesh:
+	if _branching_coral != null:
+		return _branching_coral
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stalk := Vector3(0.0, 0.54, 0.0)
+	_append_tapered_limb(surface, Vector3.ZERO, stalk, 0.12, 0.055, 7)
+	for i in 5:
+		var angle := float(i) * TAU / 5.0
+		var outward := Vector3(cos(angle), 0.0, sin(angle))
+		var knee := outward * 0.27 + Vector3.UP * (0.45 + float(i % 2) * 0.15)
+		var end := knee + outward * 0.19 + Vector3.UP * 0.28
+		_append_tapered_limb(surface, stalk * 0.48, knee, 0.067, 0.034, 7)
+		_append_tapered_limb(surface, knee, end, 0.036, 0.022, 6)
+		var fork := knee + outward.rotated(Vector3.UP, 0.70) * 0.22 + Vector3.UP * 0.18
+		_append_tapered_limb(surface, knee.lerp(end, 0.36), fork, 0.029, 0.012, 6)
+		_append_ellipsoid(surface, end, Vector3.ONE * 0.029, 6, 4)
+	_append_tapered_limb(surface, stalk, Vector3(0.07, 1.02, 0.02), 0.055, 0.02, 7)
+	surface.generate_normals()
+	_branching_coral = surface.commit()
+	return _branching_coral
+
+
+static func reef_fish() -> ArrayMesh:
+	if _reef_fish != null:
+		return _reef_fish
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_color(Color("#88B7B3"))
+	_append_ellipsoid(surface, Vector3.ZERO, Vector3(0.32, 0.125, 0.082), 10, 6)
+	surface.set_color(Color("#5F918C"))
+	_append_ellipsoid(surface, Vector3(0.01, 0.057, 0.0), Vector3(0.27, 0.067, 0.064), 10, 5)
+	surface.set_color(Color("#CFB77A"))
+	_tri(surface, Vector3(0.25, 0.0, 0.0), Vector3(0.48, 0.13, 0.0), Vector3(0.45, 0.0, 0.035))
+	_tri(surface, Vector3(0.25, 0.0, 0.0), Vector3(0.45, 0.0, 0.035), Vector3(0.48, -0.13, 0.0))
+	_tri(surface, Vector3(-0.09, 0.10, 0.0), Vector3(0.05, 0.19, 0.0), Vector3(0.18, 0.085, 0.0))
+	for side in [-1.0, 1.0]:
+		surface.set_color(Color("#DCE6CE"))
+		_append_ellipsoid(surface, Vector3(-0.135, -0.024, side * 0.061), Vector3(0.13, 0.017, 0.020), 8, 4)
+		surface.set_color(Color("#263C43"))
+		_append_ellipsoid(surface, Vector3(-0.23, 0.035, side * 0.056), Vector3(0.021, 0.025, 0.014), 7, 4)
+	surface.generate_normals()
+	_reef_fish = surface.commit()
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.78
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_reef_fish.surface_set_material(0, material)
+	return _reef_fish
 
 
 static func build_raft_hull(length: float = 4.4, half_beam: float = 1.05, depth: float = 0.85) -> ArrayMesh:

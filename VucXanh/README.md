@@ -2,8 +2,10 @@
 
 Standalone Godot Engine `4.7.2.stable.official` (`Forward Plus`) first-person survival, modular base-building, and diving progression game, preserved independently from `game3d/` and the root Abyss Haven prototype at `D:\Game Promts`.
 
-## How to Launch
-- Double-click **`CHOI_VUC_XANH.bat`** inside `D:\Game Promts\VucXanh\` (or run `Godot_v4.7.2-stable_win64.exe --path "D:\Game Promts\VucXanh"`).
+## Chơi trên Windows
+
+- Bản ZIP chơi thử: giải nén và mở **`VucXanh.exe`**.
+- Chạy từ mã nguồn: nhấp đúp **`CHOI_VUC_XANH.bat`** trong thư mục này hoặc chạy `godot --path VucXanh` từ thư mục gốc. Dự án dùng Godot 4.7.2.
 - Saves persist cleanly under `user://vuc_xanh_v2_save.json` (with `.bak.json` backup), supporting both **Continue (`Tiếp tục`)** and **New Game (`Chơi mới`)**.
 - Automated tests isolate saves under `user://tests/<run_id>/` via `SaveManager.configure_test_run()` and never mutate or delete player saves; corrupt primary saves recover cleanly from `.bak.json` without erasing or overwriting corrupt files.
 
@@ -13,8 +15,8 @@ Standalone Godot Engine `4.7.2.stable.official` (`Forward Plus`) first-person su
    - `Mouse`: Free first-person look (`Esc` pauses / releases cursor)
    - `Shift`: Sprint / Fast swim · `Space` / `Ctrl`: Jump or ascend / descend
    - `E`: Pick up items, drink at NW Freshwater Spring, open Chest/Campfire/Workbench, collect Water Collector, pump O₂ at Air Pump, cut Wreck Hatch, or repair Hilltop Signal Tower
-   - `1`: Empty centered hand · `2` / `F`: Dive Torch on/off · `3`: Quick Eat · `4`: Quick Drink · `5`: Dive Cutter · `6` / `B`: Build Mode
-   - Build Mode (`[B]`): `R` rotate 90° · `Left-Click` confirm placement · `Right-Click` / `Esc` cancel · `V` relocate existing piece · `X` dismantle (100% material refund)
+   - `1`: Tay không · `2` / `F`: Đèn lặn · `3`: Ăn nhanh · `4`: Uống nhanh · `5`: Máy cắt · `6` / `B`: Xây dựng
+   - Trong chế độ xây: lăn chuột đổi mẫu, `R` xoay, chuột trái đặt, chuột phải hoặc `Esc` hủy. Khi đứng ngoài chế độ xây, nhìn vào công trình rồi bấm `V` để di dời hoặc `X` để tháo.
    - `Tab` / `I`: Bag, Chest Transfers & Recipe Crafting · `F5`: Quick Save
 2. **Recommended Progression:**
    - **Starter Camp:** Gather driftwood, stone, plant fiber, and coconuts on the sandy beach (plus fresh water at the NW **Suối nước ngọt**). Press `[B]` to build a walkable **Foundation, Floor, Walls, Passable Doorway, Roof, and Stairs**, plus **Chest**, **Campfire**, and **Rainwater Collector**.
@@ -32,8 +34,20 @@ Reproduced and resolved the baseline pass-through and doorway/stair blockers bef
 
 ## Automated Verification Results (Godot 4.7.2)
 - `tests/collision_repro_test.gd`: **22/22 PASS** (exits non-zero on any pass-through/blocker defect; verified with `--inject-defect` failure-injection proof -> **15 passed / 2 failed, EXIT_CODE=1**)
-- `tests/route_smoke_test.gd`: **10/10 PASS** (centered hand/torch pose, hotbar gap, pier walk, O₂ & depth HUD, wreck doorway trigger)
+- `tests/route_smoke_test.gd`: **10/10 PASS** (tay và công cụ bên phải, hotbar ở giữa, cầu tàu, HUD khi lặn, cửa tàu đắm)
 - `tests/full_game_suite_test.gd`: **34/34 PASS** (inventory weight/transfers, cancel/dismantle/relocate safety, station loop, save/reload house + chest + station reuse, locked/opened hatch collisions, and Signal Tower completion)
-- `tests/save_isolation_test.gd`: **21/21 PASS** (real SHA256 save preservation, abort safety, corrupt-primary backup recovery, corrupt-all safe abort)
+- `tests/save_isolation_test.gd`: **24/24 PASS** (cách ly save, fallback bản sao lưu, tọa độ và phiên bản sai, bật lại autosave khi chơi mới)
 - `tests/windowed_verify_test.gd` (Windowed Forward+ Vulkan GPU `1280×720`, `NVIDIA GeForce GTX 1050 Ti`): **17/17 PASS** (renders valid `1280×720` viewport, real `continue_saved_game()` reload, chest/station reuse, pier swim-to-shore, modular house & wreck hatch collision)
 - *Note on Playtime:* Full 2–3 hour human playtest pacing and live manual play session have not yet been executed; all progression, pacing constants (`HUNGER_DRAIN_PER_SEC`, `THIRST_DRAIN_PER_SEC`, `COLLECTOR_BOTTLE_INTERVAL_SECONDS`), and full-loop transitions were verified deterministically via headless & automated windowed GPU runs.
+
+## Xuất bản Windows
+
+Đặt mẫu xuất Windows x86-64 của Godot 4.7.2 trước khi chạy từ thư mục gốc:
+
+```powershell
+New-Item -ItemType Directory -Path build -Force
+godot --headless --path VucXanh --import
+godot --headless --path VucXanh --export-release Windows ../build/VucXanh.exe
+```
+
+Khi đóng gói, kèm `LICENSE.txt` và `COPYRIGHT.txt` từ bản Godot tương ứng cùng `assets/fonts/OFL.txt` của Noto Sans.

@@ -1,3 +1,15 @@
+# VỰC XANH — bản chơi thử mỹ thuật
+
+Dự án Godot nằm tại `VucXanh/`. Bản này thay bộ ảnh tay/công cụ và icon vật phẩm, thêm chất liệu gỗ, vải và đá mới, cùng mô hình tán dừa, san hô và cá. HUD tách riêng mục tiêu, la bàn và cảnh báo. Menu túi đồ và chế tạo có mục xem trước, công dụng và nguyên liệu thiếu. Trong chế độ xây, lăn chuột đổi mẫu.
+
+Save v2 dùng định dạng cũ. Bản này kiểm tra dữ liệu trước khi nạp, dùng file tạm khi ghi và cho tiếp tục từ backup phù hợp. Chơi mới hoặc tải thành công sẽ bật lại autosave. Các bộ test chạy với thư mục dữ liệu riêng.
+
+Đã kiểm tra trên Godot 4.7.2: route 10/10, gameplay 34/34, va chạm 22/22, save 24/24 và cửa sổ Vulkan 1280 × 720 trên GTX 1050 Ti 17/17. Đã xem các cảnh căn cứ, vòm đá, khoang tàu và menu chế tạo. Thời lượng chơi và cảm giác điều khiển qua một lượt chơi tay còn cần đánh giá.
+
+Preset `Windows` xuất file `VucXanh.exe` chạy độc lập. Hướng dẫn ở `VucXanh/README.md`.
+
+---
+
 # Session Handoff — VỰC XANH (`VucXanh/` Vertical Slice & `game3d/`) + Abyss Haven Reference
 
 **Last updated:** 2026-12-03  

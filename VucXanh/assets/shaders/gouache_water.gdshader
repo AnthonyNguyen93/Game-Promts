@@ -25,7 +25,10 @@ void fragment() {
 
 	// Soft stylized watercolor ripples
 	float ripple = sin(v_world.x * 0.65 - v_world.z * 0.25 + time_sec * 0.9) * 0.5 + 0.5;
-	col = mix(col, shallow_col * 1.08, smoothstep(0.84, 0.98, ripple) * (1.0 - t_deep) * 0.32);
+	float cross_ripple = sin(v_world.z * 1.28 + v_world.x * 0.38 - time_sec * 0.74) * 0.5 + 0.5;
+	col = mix(col, shallow_col * 1.08, smoothstep(0.65, 0.96, ripple * 0.65 + cross_ripple * 0.35) * (1.0 - t_deep) * 0.31);
+	float rim = pow(1.0 - clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 3.0);
+	col = mix(col, vec3(0.55, 0.77, 0.78), rim * 0.26);
 
 	// Crisp cream coastal shoreline foam edge
 	float foam_band = 1.0 - smoothstep(0.005, 0.075, v_depth);
@@ -36,7 +39,7 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = 0.28;
 	SPECULAR = 0.35;
-	ALPHA = mix(0.68, 0.90, t_mid) + foam * 0.20;
+	ALPHA = clamp(mix(0.60, 0.88, t_mid) + foam * 0.20 + rim * 0.08, 0.0, 1.0);
 	if (!FRONT_FACING) {
 		ALBEDO = mix(vec3(0.20, 0.66, 0.70), col, 0.45);
 		ALPHA = 0.52;

@@ -99,6 +99,8 @@ func _build_visual_and_collision() -> void:
 	match piece_id:
 		"foundation":
 			_add_part(Vector3(0.0, fy - 0.10, 0.0), Vector3(g, 0.20, g), mat_planks, true)
+			for beam_z in [-0.95, 0.95]:
+				_add_part(Vector3(0.0, fy - 0.25, beam_z), Vector3(g, 0.14, 0.13), mat_dark, false)
 			for sx in [-1.04, 1.04]:
 				for sz in [-1.04, 1.04]:
 					_add_part(Vector3(sx, fy * 0.5 - 0.28, sz), Vector3(0.20, fy + 0.62, 0.20), mat_dark, false)
@@ -119,6 +121,8 @@ func _build_visual_and_collision() -> void:
 			_add_part(Vector3(0.0, 0.08, 0.0), Vector3(g + 0.22, 0.14, g + 0.22), mat_canvas, true)
 			for bz in [-1.05, 1.05]:
 				_add_part(Vector3(0.0, 0.0, bz), Vector3(g + 0.16, 0.10, 0.12), mat_dark, false)
+			for seam_x in [-0.84, 0.84]:
+				_add_part(Vector3(seam_x, 0.157, 0.0), Vector3(0.033, 0.012, g + 0.17), mat_warm, false)
 		"stairs":
 			# 4 visual steps from (0, 0, +1.2) -> (0, +0.72, -1.2) + smooth snag-free sloped collider
 			for i in 4:
@@ -142,25 +146,21 @@ func _build_visual_and_collision() -> void:
 			lid.material_override = mat_warm
 			add_child(lid)
 			_add_part(Vector3(0.0, 0.46, 0.35), Vector3(0.20, 0.14, 0.06), mat_lantern, false)
+			for brace_x in [-0.37, 0.37]:
+				_add_part(Vector3(brace_x, 0.25, 0.345), Vector3(0.085, 0.44, 0.035), mat_dark, false)
 		"campfire":
 			for k in 6:
 				var a := float(k) * TAU / 6.0
 				_add_part(Vector3(cos(a) * 0.42, 0.12, sin(a) * 0.42), Vector3(0.24, 0.22, 0.24), mat_stone, false)
 			_add_part(Vector3(0.0, 0.14, 0.0), Vector3(0.75, 0.24, 0.75), mat_dark, true)
-			var flame := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.02
-			cm.bottom_radius = 0.22
-			cm.height = 0.48
-			flame.mesh = cm
-			flame.position = Vector3(0.0, 0.42, 0.0)
-			flame.material_override = mat_lantern
-			add_child(flame)
+			_add_flame(Vector3(0.0, 0.46, 0.0), 0.23, 0.46, -0.16, Color("#F68A48"))
+			_add_flame(Vector3(-0.13, 0.39, 0.05), 0.12, 0.36, 0.33, Color("#D95E39"))
+			_add_flame(Vector3(0.08, 0.36, 0.13), 0.12, 0.29, -0.23, Color("#FFCB76"))
 			var light := OmniLight3D.new()
 			light.position = Vector3(0.0, 0.75, 0.0)
 			light.light_color = Color("#FFB868")
-			light.light_energy = 1.1
-			light.omni_range = 6.0
+			light.light_energy = 0.64
+			light.omni_range = 3.8
 			light.shadow_enabled = false
 			add_child(light)
 		"workbench":
@@ -170,6 +170,8 @@ func _build_visual_and_collision() -> void:
 					_add_part(Vector3(lx, 0.42, lz), Vector3(0.12, 0.84, 0.12), mat_dark, false)
 			_add_part(Vector3(0.0, 0.44, 0.0), Vector3(1.42, 0.86, 0.76), mat_planks, true, 0.0, true)
 			_add_part(Vector3(-0.35, 0.98, 0.0), Vector3(0.32, 0.08, 0.24), mat_barrel, false)
+			_add_part(Vector3(0.22, 0.96, -0.04), Vector3(0.39, 0.055, 0.08), mat_stone, false)
+			_add_part(Vector3(0.38, 1.03, -0.04), Vector3(0.11, 0.10, 0.13), mat_warm, false)
 		"water_collector":
 			_add_part(Vector3(0.0, 0.36, 0.0), Vector3(0.84, 0.72, 0.84), mat_dark, true)
 			_add_cyl(Vector3(0.0, 1.12, 0.0), 0.38, 0.86, mat_barrel, true)
@@ -180,6 +182,24 @@ func _build_visual_and_collision() -> void:
 			_add_cyl(Vector3(0.22, 0.64, 0.0), 0.08, 0.88, mat_warm, false)
 			_add_part(Vector3(0.22, 1.12, 0.0), Vector3(0.46, 0.08, 0.10), mat_dark, false)
 			_add_part(Vector3(0.0, 0.58, 0.0), Vector3(0.96, 1.16, 0.78), mat_stone, true, 0.0, true)
+
+
+func _add_flame(at: Vector3, radius: float, height: float, tilt: float, tint: Color) -> void:
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.015
+	cone.bottom_radius = radius
+	cone.height = height
+	cone.radial_segments = 6
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = tint
+	var flame := MeshInstance3D.new()
+	flame.mesh = cone
+	flame.position = at
+	flame.rotation.z = tilt
+	flame.material_override = material
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(flame)
 
 
 func _add_part(pos: Vector3, size: Vector3, mat: Material, with_col: bool, rot_x: float = 0.0, col_only: bool = false) -> void:

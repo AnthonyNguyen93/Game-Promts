@@ -40,12 +40,11 @@ func _run() -> void:
 	var h := main.hud
 	d.autosave_enabled = false
 
-	# 1. Centered hand/tools & hotbar spacing invariants
-	var vm_rect := h._vm_sprite.get_rect()
-	var vm_cx := vm_rect.position.x + vm_rect.size.x * 0.5
-	var hotbar_left := h._hotbar_root.position.x
-	_check(absf(vm_cx - h.get_viewport_rect().size.x * 0.5) < 35.0, "Centered hand aligns below crosshair (cx=%.1f)" % vm_cx)
-	_check(hotbar_left - (vm_rect.position.x + vm_rect.size.x) >= 30.0, "Hotbar leaves clear horizontal space from centered hand (gap=%.1f)" % (hotbar_left - (vm_rect.position.x + vm_rect.size.x)))
+	# 1. Dive instruments leave the viewmodel and aiming area clear.
+	var view_width := h.get_viewport_rect().size.x
+	var grip := h._vm_sprite.get_global_transform() * (h._vm_sprite.size * Vector2(0.5, 0.65))
+	_check(grip.x > view_width * 0.75, "Tools sit to the right of the aim point")
+	_check(grip.x > h._hotbar_root.get_global_rect().end.x + 32.0, "Hotbar stays separate from the hand")
 
 	# 2. Inventory weight cap, split & chest transfer conservation
 	_check(bool(d.bag.add_item("stone", 16)["ok"]), "Bag accepts 16x stone (19.2kg < 20.0kg)")

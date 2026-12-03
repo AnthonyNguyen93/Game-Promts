@@ -87,7 +87,7 @@ func _run() -> void:
 
 	# 3. Simulated mid-test failure / abort + delete_save leaves real saves untouched
 	SaveManager.configure_test_run("iso_abort_sim")
-	SaveManager.save_state({"version": 2, "sim": "abort_before_cleanup"})
+	SaveManager.save_state(second_save)
 	SaveManager.delete_save()
 	_assert_unchanged("After SaveManager.delete_save() in test run, real primary save", SaveManager.DEFAULT_SAVE_PATH, real_save_before)
 	_assert_unchanged("After SaveManager.delete_save() in test run, real backup save", SaveManager.DEFAULT_BACKUP_PATH, real_bak_before)
@@ -104,6 +104,15 @@ func _run() -> void:
 	var rec_res := SaveManager.load_state_detailed()
 	_check(bool(rec_res.get("ok", false)) and bool(rec_res.get("used_backup", false)) and bool(rec_res.get("corrupt_primary", false)), "Corrupt primary recovers cleanly from valid .bak.json")
 	_check(FileAccess.file_exists(SaveManager.save_path) and FileAccess.file_exists(SaveManager.backup_path), "Corrupt primary and backup files remain preserved on disk during recovery")
+	var malformed := second_save.duplicate(true)
+	malformed["pos"] = []
+	var f_invalid := FileAccess.open(SaveManager.save_path, FileAccess.WRITE)
+	f_invalid.store_string(JSON.stringify(malformed))
+	f_invalid.close()
+	_check(SaveManager.load_state_detailed()["used_backup"], "Structurally invalid position falls back to backup")
+	malformed["pos"] = second_save["pos"]
+	malformed["version"] = 99
+	_check(not SaveManager.save_state(malformed), "Unsupported save version cannot replace existing save")
 
 	# 5. Corrupt BOTH primary + backup -> fails safely, preserves files, and MainScene.continue_saved_game() does NOT start_new_game()
 	SaveManager.configure_test_run("iso_corrupt_all")
@@ -127,6 +136,8 @@ func _run() -> void:
 	await _step(2)
 	_check(main_err.diver.is_paused and not main_err.diver.autosave_enabled and main_err.diver.bag.is_empty_all(), "continue_saved_game() aborts cleanly without starting new game or overwriting corrupt saves")
 	_check(FileAccess.file_exists(SaveManager.save_path) and FileAccess.file_exists(SaveManager.backup_path), "All corrupt save files remain untouched on disk after continue_saved_game() failure")
+	main_err.start_new_game()
+	_check(main_err.diver.autosave_enabled, "An explicit new game re-enables autosave after a load failure")
 	main_err.queue_free()
 	await _step(2)
 

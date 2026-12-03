@@ -13,7 +13,10 @@ void vertex() {
 void fragment() {
 	vec2 world_uv = v_world_pos.xz * 0.085;
 	float g = (texture(grain_tex, world_uv).r - 0.5) * grain_strength;
-	ALBEDO = clamp(COLOR.rgb + vec3(g), 0.0, 1.0);
+	float broad = sin(v_world_pos.x * 0.38 + cos(v_world_pos.z * 0.41)) * 0.035;
+	float ripple = sin(v_world_pos.x * 1.65 + v_world_pos.z * 0.82 + cos(v_world_pos.z * 1.05));
+	float seabed = (1.0 - smoothstep(-0.9, -0.1, v_world_pos.y)) * (1.0 - smoothstep(6.0, 10.0, -v_world_pos.y));
+	ALBEDO = clamp(COLOR.rgb * (0.93 + broad + ripple * seabed * 0.045) + vec3(g), 0.0, 1.0);
 	ROUGHNESS = 0.96;
 	METALLIC = 0.0;
 	SPECULAR = 0.02;

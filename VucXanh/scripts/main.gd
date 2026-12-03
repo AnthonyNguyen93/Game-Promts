@@ -44,6 +44,7 @@ func _ready() -> void:
 
 
 func start_new_game() -> void:
+	diver.autosave_enabled = true
 	diver.set_paused(false)
 	hud.hide_title_screen()
 	world.clear_placed_pieces()
@@ -62,7 +63,7 @@ func start_new_game() -> void:
 	diver.pitch = 0.0
 	diver.head_pivot.rotation.x = 0.0
 	diver.select_empty_hand()
-	hud.show_toast("Chào mừng tới Vực Xanh! Hãy gom gỗ/đá quanh bờ và nhấn [B] dựng nhà trú.", 5.0)
+	hud.show_toast("[E] Tương tác   ·   [Tab] Túi đồ   ·   [B] Xây dựng", 4.0)
 	_on_diver_state_changed(diver.get_hud_state())
 
 
@@ -77,6 +78,7 @@ func continue_saved_game() -> void:
 	diver.set_paused(false)
 	hud.hide_title_screen()
 	diver.deserialize_all(data)
+	diver.autosave_enabled = true
 	if bool(res.get("used_backup", false)):
 		hud.show_toast(String(res.get("message", "Đã khôi phục từ bản sao lưu (.bak).")), 5.5)
 	else:
