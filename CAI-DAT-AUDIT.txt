@@ -1,8 +1,12 @@
-VỰC XANH · BẢN WEB CÂN BẰNG VÀ NHẬT KÝ
+VỰC XANH · QUẦN ĐẢO VÀ SĂN BẮT
 
-Giải nén ZIP. Mở máy chủ HTTP trong thư mục có index.html.
-Ví dụ: python3 -m http.server 3000
-Truy cập http://localhost:3000/ hoặc /audit-no-pointer-lock.html.
+Giải nén ZIP rồi chạy máy chủ HTTP trong thư mục có index.html.
+Ví dụ chạy python3 -m http.server 3000 và mở http://localhost:3000/.
+Trang audit-no-pointer-lock.html mô phỏng iframe chặn khóa chuột.
 
+[B] Mở hoặc đóng bản vẽ. Cuộn chuột để đổi mẫu. [T] Mở con trỏ chọn bản vẽ.
+Giữ chuột phải và kéo nếu iframe chặn khóa chuột. Bấm vào cảnh để khóa lại
+nếu trình duyệt nhả chuột sau khi nhấn Esc.
+
+[E] Nhặt trong 2,25 m hoặc lấy thịt. [9] Trang bị lao. [3] Ăn thịt đã nướng.
 [J] Nhật ký · [Tab] Túi đồ · [M] Bản đồ · [Q] Thả mồi · [H] Sơ cứu.
-Cầm Máy cắt [5], ngắm cửa và giữ [E] hoặc chuột trái đủ 2,2 giây.
