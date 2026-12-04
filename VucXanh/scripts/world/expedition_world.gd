@@ -11,11 +11,13 @@ const MAP_CELL := 15.0
 const SITE_NAMES := {
 	"home": "Vịnh Trú Ẩn", "survey": "Đảo Đông Bắc", "observatory": "Đảo Đá Nam",
 	"reef": "Rạn Ngoài", "freighter": "Tàu Hàng", "cave": "Hang Ngầm",
+	"north_skerry": "Đảo Bụi Sim", "south_skerry": "Bãi Đá Nam",
 }
 const SITES := {
 	"home": Vector2(-14.0, 0.0), "survey": GameConfig.NORTHEAST_ISLAND,
 	"observatory": GameConfig.SOUTH_ISLAND, "reef": GameConfig.OUTER_REEF,
 	"freighter": Vector2(131.0, 23.0), "cave": Vector2(169.0, 45.0),
+	"north_skerry": GameConfig.NORTHERN_SKERRY, "south_skerry": GameConfig.SOUTHERN_SKERRY,
 }
 var world: IslandReefWorld
 var raft_unlocked := false
@@ -26,6 +28,7 @@ var explored: Dictionary = {}
 var buoys: Array[Vector3] = []
 var caches: Array[ExpeditionMarker] = []
 var deposits: Dictionary = {}
+var wildlife: Dictionary = {}
 var thermal_hatch: LockedHatch
 var return_hatch: LockedHatch
 var clock := 190.0
@@ -59,22 +62,35 @@ static func seabed(x: float, z: float) -> float:
 	var cave_center := Vector2(169.0, 45.0)
 	var cave := -51.8 - 0.19 * maxf(x - 161.0, 0.0)
 	deep = lerpf(deep, cave, 1.0 - smoothstep(15.0, 30.0, point.distance_to(cave_center)))
-	for island: Vector2 in [GameConfig.NORTHEAST_ISLAND, GameConfig.SOUTH_ISLAND]:
-		var offset := point - island
-		var d := Vector2(offset.x, offset.y * 1.13).length()
-		var land := lerpf(5.0, -1.2, smoothstep(2.0, 23.0, d)) - smoothstep(23.0, 34.0, d) * 6.0
-		deep = lerpf(deep, land, 1.0 - smoothstep(31.0, 48.0, d))
+	for island: Vector2 in [GameConfig.NORTHERN_SKERRY, GameConfig.SOUTHERN_SKERRY]:
+		deep = _island_height(point, island, deep, 1.0, 5.0)
+	deep = _island_height(point, GameConfig.NORTHEAST_ISLAND, deep, 1.95, 12.0)
+	deep = _island_height(point, GameConfig.SOUTH_ISLAND, deep, 1.82, 9.0)
 	return deep
+
+
+static func _island_height(point: Vector2, center: Vector2, deep: float, width: float, summit: float) -> float:
+	var offset := (point - center) / width
+	var d := Vector2(offset.x, offset.y * 1.13).length()
+	if d >= 48.0:
+		return deep
+	var variation := sin(offset.x * 0.38) * cos(offset.y * 0.33) * (0.9 if width > 1.0 else 0.0)
+	var land := lerpf(summit + variation, -1.2, smoothstep(2.0, 23.0, d)) - smoothstep(23.0, 34.0, d) * 6.0
+	return lerpf(deep, land, 1.0 - smoothstep(31.0, 48.0, d))
 
 
 func _ready() -> void:
 	_build_island(GameConfig.NORTHEAST_ISLAND, "survey_journal", "[E] Đọc nhật ký khảo sát", Color("#D79A61"))
 	_build_island(GameConfig.SOUTH_ISLAND, "observatory_blueprint", "[E] Đọc bản vẽ đài quan trắc", Color("#77BDB7"))
+	_plant_terrain(GameConfig.NORTHERN_SKERRY, 12, 1.0)
+	_plant_terrain(GameConfig.SOUTHERN_SKERRY, 10, 1.0)
+	_plant_terrain(GameConfig.WESTERN_FOREST, 24, 1.33)
 	_build_deposits()
 	_build_freighter()
 	_build_caves()
 	_build_reef()
 	_build_outer_fish()
+	_build_wildlife()
 	_build_coastal_wreck_markers()
 	_prop_marker("pier_mooring_post", "[E] Kéo Bè buồm về bến", Vector3(10.7, 1.36, 1.10), Color("#9E734F"), Vector3(0.22, 0.72, 0.24))
 	_raft_marker = _marker(world._dock_raft, "sail_raft", "[E] Lái bè · [K] Khoang hàng", Vector3(0.0, 0.90, 0.0), Vector3(2.1, 0.85, 3.0))
@@ -84,18 +100,7 @@ func _ready() -> void:
 func _build_island(center: Vector2, id: String, prompt: String, tint: Color) -> void:
 	var at := Vector3(center.x, world.get_terrain_height(center.x, center.y), center.y)
 	var wood: Material = load("res://assets/materials/mat_wood_planks.tres")
-	var stone: Material = load("res://assets/materials/mat_coastal_stone.tres")
-	for i in 13:
-		var a := i * 2.39
-		var p := center + Vector2(cos(a), sin(a)) * (6.0 + float(i % 4) * 3.4)
-		var palm := world._make_palm_node()
-		palm.position = Vector3(p.x, world.get_terrain_height(p.x, p.y), p.y)
-		palm.rotation.y = a
-		palm.scale *= 0.79 + float(i % 4) * 0.11
-		add_child(palm)
-	for i in 6:
-		var p := center + Vector2(cos(i * 2.39), sin(i * 2.39)) * 18.0
-		world._add_solid_mesh(self, Vector3(p.x, world.get_terrain_height(p.x, p.y) + 0.05, p.y), Vector3(2.5, 1.7, 1.9), stone, GouacheMeshes.build_coastal_boulder(i % 3 + 1))
+	_plant_terrain(center, 26, 1.8)
 	world._add_solid_box(self, "StationDeck", at + Vector3(0.9, 0.10, 0.0), Vector3(5.4, 0.28, 4.0), wood)
 	world._add_solid_box(self, "WeatheredCanopy", at + Vector3(0.9, 2.4, 0.0), Vector3(5.3, 0.20, 4.0), _paint(tint))
 	for x in [-1.45, 3.25]:
@@ -104,14 +109,34 @@ func _build_island(center: Vector2, id: String, prompt: String, tint: Color) -> 
 	_prop_marker(id, prompt, at + Vector3(0.9, 0.90, 0.0), tint, Vector3(0.68, 0.32, 0.48))
 
 
+func _plant_terrain(center: Vector2, count: int, spread: float) -> void:
+	var stone: Material = load("res://assets/materials/mat_coastal_stone.tres")
+	var boulders := [GouacheMeshes.build_coastal_boulder(1), GouacheMeshes.build_coastal_boulder(2), GouacheMeshes.build_coastal_boulder(3)]
+	for i in count:
+		var a := i * 2.39
+		var ring := sqrt(float(i + 2) / float(count + 1)) * 20.0 * spread
+		var p := center + Vector2(cos(a), sin(a)) * ring
+		var y := world.get_terrain_height(p.x, p.y)
+		if y <= 0.35:
+			continue
+		if i % 5 == 0:
+			world._add_solid_mesh(self, Vector3(p.x, y + 0.05, p.y), Vector3(2.1, 1.5, 1.7), stone, boulders[i % 3])
+		else:
+			var palm := world._make_palm_node()
+			palm.position = Vector3(p.x, y, p.y)
+			palm.rotation.y = a
+			palm.scale *= 0.73 + float(i % 5) * 0.12
+			add_child(palm)
+
+
 func _build_deposits() -> void:
-	for i in 8:
-		_deposit("home_wood_%d" % i, "Thân gỗ dạt", "axe", 1, 3, {"driftwood": 3, "resin": 1},
-			Vector2(-19.0 + i * 1.9, 10.2 + sin(i * 0.85) * 1.15), Color("#856043"))
-		_deposit("home_palm_%d" % i, "Bụi cọ", "axe", 1, 2, {"plant_fiber": 4},
-			Vector2(-17.0 + i * 1.82, 3.9 + cos(i) * 1.1), Color("#648E44"))
-		_deposit("home_rock_%d" % i, "Đá ven bờ", "pick", 1, 3, {"stone": 2, "flint": 2},
-			Vector2(-19.2 + i * 2.2, -7.7 + cos(i) * 1.1), Color("#727B7C"))
+	var wood := [Vector2(-19, 10.2), Vector2(-22, 13), Vector2(-27, 15), Vector2(-29, 11), Vector2(-38, 23), Vector2(-41, 18), Vector2(-51, -11), Vector2(-55, -15)]
+	var palms := [Vector2(-17, 5), Vector2(-22, 4), Vector2(-24, 7), Vector2(-28, 17), Vector2(-33, 19), Vector2(-38, 16), Vector2(-54, 17), Vector2(-58, 19)]
+	var rocks := [Vector2(-19.2, -6.6), Vector2(-24, -11), Vector2(-26, -11.7), Vector2(-29, -14), Vector2(-31, -17), Vector2(-45, -16), Vector2(-47, -19), Vector2(-50, -20)]
+	for i in wood.size():
+		_deposit("home_wood_%d" % i, "Thân gỗ dạt", "axe", 1, 3, {"driftwood": 3, "resin": 1}, wood[i], Color("#856043"))
+		_deposit("home_palm_%d" % i, "Bụi cọ", "axe", 1, 2, {"plant_fiber": 4}, palms[i], Color("#648E44"))
+		_deposit("home_rock_%d" % i, "Đá ven bờ", "pick", 1, 3, {"stone": 2, "flint": 2}, rocks[i], Color("#727B7C"))
 	for i in 5:
 		_deposit("salvage_%d" % i, "Thùng xác thuyền", "axe", 1, 4, {"hardwood": 3, "iron_scrap": 3, "resin": 1},
 			GameConfig.NORTHEAST_ISLAND + Vector2(-12.0 + 5.6 * i, 10.5), Color("#AA714A"))
@@ -282,7 +307,16 @@ func _build_vent_bubbles(center: Vector3, count: int, travel: float) -> void:
 
 
 func _build_outer_fish() -> void:
-	for school in [Vector3(91.5, -14.6, 37.0), Vector3(42.0, -4.8, 158.0)]:
+	var schools := [
+		Vector3(91.5, -14.6, 37.0), Vector3(42.0, -4.8, 158.0),
+		Vector3(126.0, -8.0, -78.0), Vector3(93.0, -7.0, -82.0),
+		Vector3(166.0, -16.0, 80.0), Vector3(-93.0, -5.5, 26.0),
+		Vector3(GameConfig.NORTHEAST_ISLAND.x - 42.0, -8.0, GameConfig.NORTHEAST_ISLAND.y - 20.0),
+		Vector3(GameConfig.NORTHEAST_ISLAND.x + 38.0, -7.0, GameConfig.NORTHEAST_ISLAND.y + 21.0),
+		Vector3(GameConfig.SOUTH_ISLAND.x + 43.0, -9.0, GameConfig.SOUTH_ISLAND.y - 16.0),
+		Vector3(GameConfig.SOUTH_ISLAND.x - 36.0, -7.0, GameConfig.SOUTH_ISLAND.y + 18.0),
+	]
+	for school: Vector3 in schools:
 		for index in 5:
 			var swimmer := ReefFish.new()
 			var at: Vector3 = school + Vector3(index * 0.62, sin(index) * 0.40, cos(index) * 1.10)
@@ -297,9 +331,9 @@ func spawn_loot(parent: Node3D, items: Array[PickupItem]) -> void:
 		["freighter_cell", "battery", 2, _wreck.to_global(Vector3(-1.15, 1.1, -2.5))],
 		["freighter_parts", "components", 3, _wreck.to_global(Vector3(1.0, 1.05, -3.1))],
 		["deep_signal_core", "signal_core", 1, Vector3(186.0, world.get_terrain_height(186.0, 49.0) + 1.05, 49.0)],
-		["survey_fruit", "coconut", 2, _ground(Vector2(106, -61))],
-		["survey_rocks", "stone", 3, _ground(Vector2(117, -64))],
-		["observatory_water", "clean_water", 2, _ground(Vector2(24, 142))],
+		["survey_fruit", "coconut", 2, _ground(GameConfig.NORTHEAST_ISLAND + Vector2(-6, 2))],
+		["survey_rocks", "stone", 3, _ground(GameConfig.NORTHEAST_ISLAND + Vector2(5, -1))],
+		["observatory_water", "clean_water", 2, _ground(GameConfig.SOUTH_ISLAND + Vector2(3, -3))],
 		["cave_left_crystal", "deep_crystal", 1, _ground(Vector2(184.2, 40.8))],
 		["reef_rubber", "rubber", 2, _ground(Vector2(91, 29))],
 		["outer_reef_rubber", "rubber", 3, _ground(Vector2(102, 32))],
@@ -380,6 +414,8 @@ func reset() -> void:
 	return_hatch.set_cut_open(false)
 	for deposit: HarvestNode in deposits.values():
 		deposit.set_health(deposit.max_health)
+	for animal: WildlifeAnimal in wildlife.values():
+		animal.reset()
 
 
 func daylight() -> float:
@@ -500,6 +536,12 @@ func step(delta: float, diver: FirstPersonDiver) -> void:
 			diver.status_toast.emit("Bọt khí khẩn cấp trong hang · Nạp thêm tối đa 18 giây O2.")
 			diver.sound_cue.emit("surface")
 	_update_predator(delta, diver, eye)
+	for animal: WildlifeAnimal in wildlife.values():
+		animal.tick(delta, diver, world)
+
+
+func active_bait() -> Variant:
+	return _bait.position if is_instance_valid(_bait) and _bait_left > 0.0 else null
 
 
 func _update_predator(delta: float, diver: FirstPersonDiver, eye: Vector3) -> void:
@@ -629,7 +671,12 @@ func save_state() -> Dictionary:
 		var node := deposits[id] as HarvestNode
 		if node.health != node.max_health:
 			nodes[id] = [node.health, maxf(0.0, node._rest)]
-	return {"clock": clock, "charts": charts.duplicate(), "explored": chart_cells, "buoys": points, "caches": bags, "nodes": nodes,
+	var animals := {}
+	for id: String in wildlife:
+		var record := (wildlife[id] as WildlifeAnimal).save_record()
+		if not record.is_empty():
+			animals[id] = record
+	return {"clock": clock, "charts": charts.duplicate(), "explored": chart_cells, "buoys": points, "caches": bags, "nodes": nodes, "wildlife": animals,
 		"thermal_open": thermal_hatch.is_cut, "return_open": return_hatch.is_cut, "cargo": cargo.to_array(),
 		"raft_position": _pack(world._dock_raft.position), "raft_yaw": world._dock_raft.rotation.y, "piloting": piloting}
 
@@ -651,6 +698,10 @@ func load_state(state: Dictionary, has_raft: bool) -> void:
 			var node := deposits[id] as HarvestNode
 			node.set_health(int(state["nodes"][id][0]))
 			node._rest = float(state["nodes"][id][1])
+	for id: String in state.get("wildlife", {}):
+		if wildlife.has(id):
+			var animal := wildlife[id] as WildlifeAnimal
+			animal.load_record(state["wildlife"][id])
 	thermal_hatch.set_cut_open(bool(state.get("thermal_open", false)))
 	return_hatch.set_cut_open(bool(state.get("return_open", false)))
 	cargo.from_array(state.get("cargo", []))
@@ -667,3 +718,39 @@ static func _pack(at: Vector3) -> Array:
 
 static func _unpack(at: Array) -> Vector3:
 	return Vector3(float(at[0]), float(at[1]), float(at[2]))
+
+
+func _build_wildlife() -> void:
+	_spawn_group("boar_home", "boar", Vector3(-59.0, 0.0, 8.0), 3, 4.5)
+	_spawn_group("boar_south", "boar", Vector3(GameConfig.SOUTH_ISLAND.x - 15.0, 0.0, GameConfig.SOUTH_ISLAND.y + 8.0), 2, 5.0)
+	_spawn_group("deer_north", "deer", Vector3(GameConfig.NORTHEAST_ISLAND.x - 13.0, 0.0, GameConfig.NORTHEAST_ISLAND.y - 14.0), 3, 4.0)
+	_spawn_group("deer_skerry", "deer", Vector3(GameConfig.NORTHERN_SKERRY.x - 6.0, 0.0, GameConfig.NORTHERN_SKERRY.y - 7.0), 2, 3.0)
+	_spawn_group("squid_outer", "squid", Vector3(103.0, -13.5, 44.0), 3, 5.0)
+	_spawn_group("squid_south", "squid", Vector3(GameConfig.SOUTH_ISLAND.x + 31.0, -14.0, GameConfig.SOUTH_ISLAND.y - 43.0), 3, 6.0)
+	_spawn_group("octopus_wreck", "octopus", Vector3(147.0, -30.0, 41.0), 2, 5.0)
+	_spawn_group("octopus_north", "octopus", Vector3(GameConfig.NORTHEAST_ISLAND.x - 46.0, -19.0, GameConfig.NORTHEAST_ISLAND.y + 29.0), 2, 5.0)
+	_spawn_group("shark_channel", "shark", Vector3(120.0, -18.0, 74.0), 1, 0.0)
+	_spawn_group("shark_south", "shark", Vector3(GameConfig.SOUTH_ISLAND.x + 14.0, -22.0, GameConfig.SOUTH_ISLAND.y - 68.0), 1, 0.0)
+	_spawn_group("shark_north", "shark", Vector3(GameConfig.NORTHEAST_ISLAND.x - 82.0, -22.0, GameConfig.NORTHEAST_ISLAND.y + 20.0), 1, 0.0)
+
+
+func _spawn_group(group: String, species: String, center: Vector3, count: int, spread: float) -> void:
+	var spec: Dictionary = WildlifeAnimal.SPECIES[species]
+	var land := bool(spec.get("land", false))
+	for i in count:
+		var phase := float(i) * 2.4
+		var pos := center + Vector3(cos(phase) * spread, 0.0, sin(phase) * spread)
+		var floor_y := _raft_depth(pos)
+		if land:
+			if floor_y <= 0.65:
+				continue
+			pos.y = floor_y
+		else:
+			if floor_y + 0.42 > -float(spec["min_depth"]):
+				continue
+			pos.y = clampf(maxf(pos.y, floor_y + 0.43), -float(spec["max_depth"]), -float(spec["min_depth"]))
+		var animal := WildlifeAnimal.new()
+		var id := "%s_%d" % [group, i]
+		animal.configure(id, species, pos, phase)
+		add_child(animal)
+		wildlife[id] = animal

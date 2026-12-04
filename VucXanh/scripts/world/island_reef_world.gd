@@ -98,7 +98,14 @@ func _base_terrain_height(x: float, z: float) -> float:
 	var home_edge := maxf(maxf(-x - 32.0, x - 63.0), absf(z) - 33.0)
 	if home_edge <= 0.0:
 		return home_height
-	return lerpf(home_height, ExpeditionWorld.seabed(x, z), smoothstep(0.0, 25.0, home_edge))
+	var base := lerpf(home_height, ExpeditionWorld.seabed(x, z), smoothstep(0.0, 25.0, home_edge))
+	if x < -32.0:
+		var offset := Vector2(x, z) - GameConfig.WESTERN_FOREST
+		var distance := Vector2(offset.x * 0.85, offset.y * 1.10).length()
+		var crest := 10.8 + sin(x * 0.32) * cos(z * 0.23) * 1.04
+		var forest := lerpf(crest, -12.0, smoothstep(5.0, 44.0, distance))
+		base = lerpf(base, maxf(base, forest), smoothstep(32.0, 56.0, -x))
+	return base
 
 
 func update_atmosphere(submerged: bool, depth_m: float, eye: Vector3) -> void:
@@ -187,6 +194,8 @@ func step_world_simulation(sim_dt: float, diver: FirstPersonDiver) -> void:
 	var eye := diver.head_pivot.global_position
 	for swimmer in fish:
 		var at := swimmer.position
+		if at.distance_squared_to(eye) > 110.0 * 110.0:
+			continue
 		swimmer.step(sim_dt, _wildlife_time, eye, diver.is_submerged and absf(eye.y - at.y) < 1.6, get_terrain_height(at.x, at.z))
 	for jelly in _jellies:
 		var node: Node3D = jelly["node"]
@@ -595,7 +604,7 @@ func _build_water_surface_and_volume() -> void:
 	var max_x := GameConfig.WORLD_EDGE
 	var min_z := -GameConfig.WORLD_EDGE
 	var max_z := GameConfig.WORLD_EDGE
-	var step := 3.0
+	var step := 5.0
 	var cols := int((max_x - min_x) / step)
 	var rows := int((max_z - min_z) / step)
 	for ix in cols + 1:
@@ -965,25 +974,25 @@ func spawn_default_world_items() -> void:
 	_items_root.add_child(signal_tower)
 	world_items.append(signal_tower)
 
-	# Shore & Shallow Resources (plenty for house + stations + air pump without soft-lock)
+	# Beach wrack, rock outcrops, palm litter and pier salvage. Stable IDs preserve saves.
 	var pickups := [
-		["dw_1", "driftwood", 2, Vector3(-11.8, 0.0, 4.2), 45.0],
-		["dw_2", "driftwood", 2, Vector3(-7.2, 0.0, 5.2), 45.0],
-		["dw_3", "driftwood", 2, Vector3(-4.2, 0.0, -4.6), 45.0],
-		["dw_4", "driftwood", 2, Vector3(-15.8, 0.0, 6.2), 45.0],
-		["dw_5", "driftwood", 3, Vector3(-17.4, 0.0, -4.5), -1.0],
-		["dw_6", "driftwood", 3, Vector3(-5.0, 0.0, 7.6), -1.0],
-		["st_1", "stone", 2, Vector3(-13.4, 0.0, -1.2), -1.0],
-		["st_2", "stone", 2, Vector3(-4.8, 0.0, 2.8), -1.0],
-		["st_3", "stone", 2, Vector3(-18.2, 0.0, 4.4), -1.0],
-		["st_4", "stone", 2, Vector3(-5.8, 0.0, -7.2), -1.0],
-		["fb_1", "plant_fiber", 3, Vector3(-14.0, 0.0, 0.8), 45.0],
-		["fb_2", "plant_fiber", 3, Vector3(-11.0, 0.0, -6.2), 45.0],
-		["fb_3", "plant_fiber", 3, Vector3(-15.0, 0.0, 6.8), 45.0],
-		["fb_4", "plant_fiber", 3, Vector3(-19.5, 0.0, -1.5), -1.0],
-		["co_1", "coconut", 2, Vector3(-14.4, 0.0, -1.3), 50.0],
-		["co_2", "coconut", 2, Vector3(-19.2, 0.0, 8.2), 50.0],
-		["co_3", "coconut", 2, Vector3(-12.8, 0.0, -9.4), 50.0],
+		["dw_1", "driftwood", 2, Vector3(-4.8, 0.0, 10.8), 45.0],
+		["dw_2", "driftwood", 2, Vector3(-5.8, 0.0, 13.0), 45.0],
+		["dw_3", "driftwood", 2, Vector3(-5.4, 0.0, -12.1), 45.0],
+		["dw_4", "driftwood", 2, Vector3(-7.2, 0.0, 15.2), 45.0],
+		["dw_5", "driftwood", 3, Vector3(-7.6, 0.0, -14.4), -1.0],
+		["dw_6", "driftwood", 3, Vector3(-6.2, 0.0, 11.2), -1.0],
+		["st_1", "stone", 2, Vector3(-22.1, 0.0, 10.2), -1.0],
+		["st_2", "stone", 2, Vector3(-23.5, 0.0, 9.0), -1.0],
+		["st_3", "stone", 2, Vector3(-25.0, 0.0, 11.2), -1.0],
+		["st_4", "stone", 2, Vector3(-23.8, 0.0, 11.9), -1.0],
+		["fb_1", "plant_fiber", 3, Vector3(-18.7, 0.0, 7.3), 45.0],
+		["fb_2", "plant_fiber", 3, Vector3(-19.9, 0.0, -3.7), 45.0],
+		["fb_3", "plant_fiber", 3, Vector3(-18.1, 0.0, 7.8), 45.0],
+		["fb_4", "plant_fiber", 3, Vector3(-20.9, 0.0, -3.6), -1.0],
+		["co_1", "coconut", 2, Vector3(-19.8, 0.0, -4.3), 50.0],
+		["co_2", "coconut", 2, Vector3(-19.1, 0.0, 7.8), 50.0],
+		["co_3", "coconut", 2, Vector3(-21.3, 0.0, -4.1), 50.0],
 		["rb_shore_1", "rubber", 2, Vector3(-3.6, 0.0, 4.0), -1.0],
 		["rb_shore_2", "rubber", 2, Vector3(4.5, 0.0, -4.5), -1.0],
 		["starter_wood", "driftwood", 3, Vector3(-9.8, 0.0, 1.55), -1.0],
@@ -1334,8 +1343,8 @@ func _build_outer_terrain() -> void:
 func _build_terrain_patch(bounds: Rect2) -> void:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cols := ceili(bounds.size.x / 2.8)
-	var rows := ceili(bounds.size.y / 2.8)
+	var cols := ceili(bounds.size.x / 4.2)
+	var rows := ceili(bounds.size.y / 4.2)
 	for x_index in cols + 1:
 		var x := lerpf(bounds.position.x, bounds.end.x, float(x_index) / cols)
 		for z_index in rows + 1:

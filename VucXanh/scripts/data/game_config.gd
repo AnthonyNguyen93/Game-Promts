@@ -11,9 +11,12 @@ const MAX_BAG_WEIGHT_KG_UPGRADED := 32.0
 const CHEST_SLOT_COUNT := 18
 const LARGE_CHEST_SLOT_COUNT := 36
 const RAFT_SLOT_COUNT := 8
-const WORLD_EDGE := 225.0
-const NORTHEAST_ISLAND := Vector2(112.0, -63.0)
-const SOUTH_ISLAND := Vector2(21.0, 145.0)
+const WORLD_EDGE := 525.0
+const NORTHEAST_ISLAND := Vector2(357.0, -285.0)
+const SOUTH_ISLAND := Vector2(-80.0, 444.0)
+const NORTHERN_SKERRY := Vector2(112.0, -63.0)
+const SOUTHERN_SKERRY := Vector2(21.0, 145.0)
+const WESTERN_FOREST := Vector2(-58.0, 6.0)
 const OUTER_REEF := Vector2(95.0, 26.0)
 const OFFSHORE_WRECK := Vector3(131.0, -33.0, 23.0)
 const DEEP_CAVE := Vector3(169.0, -48.0, 45.0)
@@ -22,7 +25,7 @@ const CRAFT_REACH := 4.8
 const TOOL_SLOTS := {6: "stone_axe", 7: "stone_pick", 8: "fish_spear", 9: "dive_knife"}
 const GEAR_NAMES := {
 	"stone_axe": "Rìu đá", "iron_axe": "Rìu sắt", "stone_pick": "Cuốc đá",
-	"alloy_pick": "Cuốc hợp kim", "fish_spear": "Lao cá", "dive_knife": "Dao lặn"
+	"alloy_pick": "Cuốc hợp kim", "fish_spear": "Lao cá", "reef_spear": "Lao săn gia cố", "dive_knife": "Dao lặn"
 }
 const BAG_SLOT_COUNT := 14
 
@@ -61,6 +64,16 @@ const RESCUE_BOAT_POS := Vector3(23.5, -4.4, -4.5)
 const HERO_WRECK_POS := Vector3(46.8, -7.4, 2.0)
 
 const ITEMS := {
+	"raw_boar": {"name": "Thịt lợn rừng sống", "weight_kg": 1.05, "max_stack": 8, "kind": "raw", "icon": "icon_raw_fish"},
+	"roasted_boar": {"name": "Thịt lợn rừng nướng", "weight_kg": 0.84, "max_stack": 8, "kind": "food", "hunger": 46.0, "icon": "icon_cooked_fish"},
+	"raw_venison": {"name": "Thịt hươu sống", "weight_kg": 0.92, "max_stack": 8, "kind": "raw", "icon": "icon_raw_fish"},
+	"roasted_venison": {"name": "Thịt hươu nướng", "weight_kg": 0.74, "max_stack": 8, "kind": "food", "hunger": 52.0, "icon": "icon_cooked_fish"},
+	"raw_squid": {"name": "Mực tươi", "weight_kg": 0.52, "max_stack": 8, "kind": "raw", "icon": "icon_raw_fish"},
+	"roasted_squid": {"name": "Mực ống nướng", "weight_kg": 0.42, "max_stack": 8, "kind": "food", "hunger": 30.0, "icon": "icon_cooked_fish"},
+	"raw_octopus": {"name": "Bạch tuộc tươi", "weight_kg": 0.65, "max_stack": 8, "kind": "raw", "icon": "icon_raw_fish"},
+	"roasted_octopus": {"name": "Bạch tuộc nướng", "weight_kg": 0.52, "max_stack": 8, "kind": "food", "hunger": 38.0, "icon": "icon_cooked_fish"},
+	"raw_shark": {"name": "Thịt cá mập sống", "weight_kg": 1.15, "max_stack": 8, "kind": "raw", "icon": "icon_raw_fish"},
+	"roasted_shark": {"name": "Cá mập nướng", "weight_kg": 0.92, "max_stack": 8, "kind": "food", "hunger": 57.0, "icon": "icon_cooked_fish"},
 	"coral_salve": {"name": "Gel sơ cứu san hô", "weight_kg": 0.35, "max_stack": 6, "kind": "medicine", "health": 45.0, "icon": "icon_coral"},
 	"smoked_fish": {"name": "Cá hun khói đi biển", "weight_kg": 0.60, "max_stack": 6, "kind": "food", "hunger": 55.0, "stamina_buff": SMOKED_FISH_BUFF_SECONDS, "icon": "icon_cooked_fish"},
 	"hardwood": {"name": "Gỗ cứng", "weight_kg": 0.7, "max_stack": 12, "kind": "resource", "icon": "icon_wood"},
@@ -113,11 +126,17 @@ const BUILD_PIECES := {
 }
 
 const RECIPES := {
+	"roast_boar": {"name": "Thịt lợn rừng nướng", "station": "campfire", "kind": "item", "out_id": "roasted_boar", "out_qty": 1, "ingredients": {"raw_boar": 1, "driftwood": 1}, "icon": "icon_cooked_fish", "tier": 1, "benefit": "Nướng chín tại bếp. Hồi 46 điểm đói."},
+	"roast_venison": {"name": "Thịt hươu nướng", "station": "campfire", "kind": "item", "out_id": "roasted_venison", "out_qty": 1, "ingredients": {"raw_venison": 1, "driftwood": 1}, "icon": "icon_cooked_fish", "tier": 2, "benefit": "Nướng chín tại bếp. Hồi 52 điểm đói."},
+	"roast_squid": {"name": "Mực ống nướng", "station": "campfire", "kind": "item", "out_id": "roasted_squid", "out_qty": 1, "ingredients": {"raw_squid": 1, "driftwood": 1}, "icon": "icon_cooked_fish", "tier": 1, "benefit": "Nướng chín tại bếp. Hồi 30 điểm đói."},
+	"roast_octopus": {"name": "Bạch tuộc nướng", "station": "campfire", "kind": "item", "out_id": "roasted_octopus", "out_qty": 1, "ingredients": {"raw_octopus": 1, "driftwood": 1}, "icon": "icon_cooked_fish", "tier": 2, "benefit": "Nướng chín tại bếp. Hồi 38 điểm đói."},
+	"roast_shark": {"name": "Cá mập nướng", "station": "campfire", "kind": "item", "out_id": "roasted_shark", "out_qty": 1, "ingredients": {"raw_shark": 1, "driftwood": 1}, "icon": "icon_cooked_fish", "tier": 3, "benefit": "Nướng chín tại bếp. Hồi 57 điểm đói."},
+	"craft_reef_spear": {"name": "Lao săn gia cố", "station": "workbench", "kind": "gear", "gear_id": "reef_spear", "ingredients": {"hardwood": 1, "iron_scrap": 2, "plant_fiber": 1}, "requires_gear": "fish_spear", "icon": "icon_spear", "tier": 3, "benefit": "Tự thay lao cũ ở ô [9]. Dùng để săn cá mập rạn."},
 	"coral_salve": {"name": "Gel sơ cứu san hô", "station": "campfire", "alternate_station": "research", "kind": "item", "out_id": "coral_salve", "out_qty": 1, "ingredients": {"coral_sample": 2, "resin": 1}, "icon": "icon_coral", "tier": 2, "benefit": "Hồi 45 máu trên cạn hoặc dưới nước. Dùng nhanh bằng [H]."},
 	"smoked_fish": {"name": "Cá hun khói đi biển", "station": "campfire", "kind": "item", "out_id": "smoked_fish", "out_qty": 1, "ingredients": {"raw_fish": 2, "hardwood": 1, "resin": 1}, "icon": "icon_cooked_fish", "tier": 3, "benefit": "Hồi 55 đói và giảm 15% tiêu hao thể lực trong 3 phút."},
 	"craft_stone_axe": {"name": "Rìu đá", "station": "bag", "kind": "gear", "gear_id": "stone_axe", "ingredients": {"driftwood": 1, "stone": 1}, "icon": "icon_axe", "tier": 1, "benefit": "Trang bị [7]. Chặt gỗ và bụi cọ, lấy sợi dừa."},
 	"craft_stone_pick": {"name": "Cuốc đá", "station": "bag", "kind": "gear", "gear_id": "stone_pick", "ingredients": {"driftwood": 1, "stone": 1}, "icon": "icon_pick", "tier": 1, "benefit": "Trang bị [8]. Khai thác đá, đồng và thạch anh."},
-	"craft_fish_spear": {"name": "Lao bắt cá", "station": "workbench", "kind": "gear", "gear_id": "fish_spear", "ingredients": {"driftwood": 2, "flint": 1, "plant_fiber": 1}, "icon": "icon_spear", "tier": 2, "benefit": "Trang bị [9]. Tăng tầm bắt cá lên 3,7 m."},
+	"craft_fish_spear": {"name": "Lao bắt cá", "station": "workbench", "kind": "gear", "gear_id": "fish_spear", "ingredients": {"driftwood": 2, "flint": 1, "plant_fiber": 1}, "icon": "icon_spear", "tier": 2, "benefit": "Trang bị [9]. Săn thú rừng, mực và cá trong tầm 3,7 m."},
 	"craft_dive_knife": {"name": "Dao lặn", "station": "workbench", "kind": "gear", "gear_id": "dive_knife", "ingredients": {"flint": 1, "copper_scrap": 1, "plant_fiber": 1}, "icon": "icon_knife", "tier": 2, "benefit": "Trang bị [0]. Cắt rong, san hô và xua cá săn mồi."},
 	"craft_raft": {"name": "Bè buồm", "station": "workbench", "kind": "gear", "gear_id": "sail_raft", "ingredients": {"driftwood": 5, "plant_fiber": 3, "rubber": 1}, "icon": "icon_wood", "tier": 2, "benefit": "Hạ bè ở cầu tàu. [E] lên/lái hoặc xuống bè, [K] mở khoang đồ khi lái."},
 	"craft_iron_axe": {"name": "Rìu sắt", "station": "workbench", "kind": "gear", "gear_id": "iron_axe", "ingredients": {"hardwood": 2, "iron_scrap": 2, "resin": 1}, "icon": "icon_axe", "tier": 3, "requires_gear": "stone_axe", "benefit": "Tự thay rìu đá ở ô [7]. Gõ mạnh hơn và khai thác gỗ già."},

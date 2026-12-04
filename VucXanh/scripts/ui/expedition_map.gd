@@ -72,11 +72,12 @@ func _draw_chart() -> void:
 		return
 	var world := diver.world_ref
 	var exp := world.expedition
-	var tile := _chart.size / 30.0
+	var tile := _chart.size * (ExpeditionWorld.MAP_CELL / SPAN)
+	var cells := ceili(GameConfig.WORLD_EDGE / ExpeditionWorld.MAP_CELL)
 	var font: Font = load(DiveTheme.UI_FONT)
 	_chart.draw_rect(Rect2(Vector2.ZERO, _chart.size), Color("#112737"))
-	for i in range(-15, 15):
-		for j in range(-15, 15):
+	for i in range(-cells, cells):
+		for j in range(-cells, cells):
 			var cell := Vector2i(i, j)
 			if not exp.explored.has(cell):
 				continue
@@ -125,5 +126,5 @@ func _draw_chart() -> void:
 	var side := head.orthogonal()
 	_chart.draw_colored_polygon(PackedVector2Array([center + head * 10.0, center - head * 5.0 + side * 5.0, center - head * 5.0 - side * 5.0]), Color("#8AF1DE"))
 	_chart.draw_string(font, Vector2(12.0, 23.0), "↑ Bắc", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, DiveTheme.MIST)
-	_chart.draw_string(font, Vector2(12.0, _chart.size.y - 12.0), "0       50 m", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, DiveTheme.MIST)
-	_chart.draw_line(Vector2(13.0, _chart.size.y - 7.0), Vector2(13.0 + _chart.size.x * 50.0 / SPAN, _chart.size.y - 7.0), DiveTheme.MIST, 2.0)
+	_chart.draw_string(font, Vector2(12.0, _chart.size.y - 12.0), "0       100 m", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, DiveTheme.MIST)
+	_chart.draw_line(Vector2(13.0, _chart.size.y - 7.0), Vector2(13.0 + _chart.size.x * 100.0 / SPAN, _chart.size.y - 7.0), DiveTheme.MIST, 2.0)

@@ -19,6 +19,8 @@ var _tex_empty: Texture2D
 var _tex_torch_off: Texture2D
 var _tex_cutter: Texture2D
 var _tex_build: Texture2D
+var _stone_tool_poses: Dictionary = {}
+var _forged_tool_poses: Dictionary = {}
 
 var _hud_layer: CanvasLayer
 var _compass_panel: PanelContainer
@@ -37,6 +39,8 @@ var _cut_bar: ProgressBar
 
 var _build_panel: PanelContainer
 var _build_status_label: Label
+var _build_controls: Label
+var _look_hint_label: Label
 var _build_buttons: Array[Button] = []
 
 var _vitals_panel: PanelContainer
@@ -91,6 +95,8 @@ func _ready() -> void:
 	_tex_torch_off = load("res://assets/art/hand_torch.webp")
 	_tex_cutter = load("res://assets/art/hand_cutter.webp")
 	_tex_build = load("res://assets/art/hand_blueprint.webp")
+	_stone_tool_poses = _load_hand_sheet("res://assets/art/hand_stone_tools.png")
+	_forged_tool_poses = _load_hand_sheet("res://assets/art/hand_forged_tools.png")
 
 	_build_centered_viewmodel()
 	_build_compact_hud()
@@ -230,6 +236,10 @@ func apply_state(st: Dictionary) -> void:
 	_vm_sprite.size = sp_size
 	_vm_sprite.rotation = sway.x * 0.003 - strike * 0.36
 	var tool_id := String(st.get("tool_icon", ""))
+	if _stone_tool_poses.has(tool_id):
+		var poses := _forged_tool_poses if st.get("forged_tool", false) and not _forged_tool_poses.is_empty() else _stone_tool_poses
+		_vm_sprite.texture = poses[tool_id]
+		tool_id = ""
 	if _tool_texture_id != tool_id:
 		_vm_held_tool.texture = DiveTheme.icon(tool_id) if not tool_id.is_empty() else null
 		_tool_texture_id = tool_id
@@ -285,6 +295,11 @@ func apply_state(st: Dictionary) -> void:
 	var b_active := bool(st.get("build_active", false))
 	_build_panel.visible = b_active
 	_look_hint.visible = not b_active and bool(st.get("look_fallback", false))
+	_look_hint_label.text = "Bấm vào cảnh để lấy lại chuột" if st.get("recover_mouse", false) else "Nhìn: giữ chuột phải kéo hoặc dùng phím mũi tên"
+	if b_active:
+		_build_controls.text = "Bấm để chọn · Kéo chuột phải để nhìn · [T] Về ngắm · [R] Xoay · [B] Đóng" if st.get("build_cursor", false) else "Cuộn: chọn · [T] Mở con trỏ · [R] Xoay · Chuột trái: đặt · [B/Esc] Đóng"
+		if st.get("look_fallback", false) and not st.get("build_cursor", false):
+			_build_controls.text = "Kéo chuột phải: nhìn · Cuộn: chọn · [T] Con trỏ · [R] Xoay · Chuột trái: đặt"
 	if st.get("piloting", false):
 		_prompt_label.text = "[W/S] Tiến/lùi · [A/D] Lái · [K] Hàng · [E] Rời tay lái"
 		_prompt_panel.visible = true
@@ -407,6 +422,21 @@ func apply_state(st: Dictionary) -> void:
 		_slot_badges[i].text = badges[i]
 
 
+func _load_hand_sheet(path: String) -> Dictionary:
+	if not ResourceLoader.exists(path):
+		return {}
+	var sheet := load(path) as Texture2D
+	var half_width := float(sheet.get_width()) * 0.5
+	var regions := {}
+	for index in 2:
+		var atlas := AtlasTexture.new()
+		atlas.atlas = sheet
+		atlas.region = Rect2(half_width * index, 0, half_width, sheet.get_height())
+		atlas.filter_clip = true
+		regions["icon_axe" if index == 0 else "icon_pick"] = atlas
+	return regions
+
+
 func _build_centered_viewmodel() -> void:
 	_vm_layer = CanvasLayer.new()
 	_vm_layer.layer = 5
@@ -470,10 +500,10 @@ func _build_compact_hud() -> void:
 	_look_hint.offset_right = -18
 	_look_hint.offset_top = 20
 	_look_hint.hide()
-	var help := _make_label("Nhìn: giữ chuột phải kéo hoặc dùng phím mũi tên", 12, Color("#F5EFE2"), true)
-	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_look_hint.add_child(help)
+	_look_hint_label = _make_label("Nhìn: giữ chuột phải kéo hoặc dùng phím mũi tên", 12, Color("#F5EFE2"), true)
+	_look_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_look_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_look_hint.add_child(_look_hint_label)
 	root.add_child(_look_hint)
 
 	var obj_p := _make_panel(Color("#102C3A"), Color(0.24, 0.68, 0.66, 0.52), 0.72)
@@ -548,9 +578,9 @@ func _build_compact_hud() -> void:
 		btn.add_theme_font_size_override("font_size", 12)
 		brow.add_child(btn)
 		_build_buttons.append(btn)
-	var build_controls := _make_label("Bấm/cuộn: chọn  ·  Giữ chuột phải kéo: nhìn  ·  R: xoay  ·  Chuột trái: đặt  ·  B/chuột phải: hủy", 13, Color("#A7CEC8"), false)
-	build_controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bcol.add_child(build_controls)
+	_build_controls = _make_label("", 13, Color("#A7CEC8"), false)
+	_build_controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bcol.add_child(_build_controls)
 
 	# Center crosshair + Look-At Prompt beside crosshair
 	var xhair := ColorRect.new()

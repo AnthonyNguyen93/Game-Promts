@@ -197,6 +197,14 @@ static func _is_expedition(value: Variant) -> bool:
 	for cache in data.get("caches", []):
 		if not cache is Dictionary or not _is_position(cache.get("at")) or not _is_inventory(cache.get("items"), GameConfig.BAG_SLOT_COUNT) or not cache.get("priority", false) is bool:
 			return false
+	var wildlife = data.get("wildlife", {})
+	if not (wildlife is Dictionary):
+		return false
+	for record in wildlife.values():
+		if not (record is Dictionary) or not _is_number(record.get("health")):
+			return false
+		if not _is_position(record.get("at")) or not _is_number(record.get("rest", 0.0)) or not (record.get("harvested", false) is bool):
+			return false
 	return true
 
 

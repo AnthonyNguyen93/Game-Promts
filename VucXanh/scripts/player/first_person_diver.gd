@@ -24,6 +24,9 @@ const SWIM_SPEED_BASE := 5.6
 const FAST_SWIM_BASE := 7.8
 const BUILD_REACH_METERS := 6.2
 const INTERACT_REACH_METERS := 4.4
+const PICKUP_REACH_METERS := 2.25
+const QUICK_FOODS := ["smoked_fish", "roasted_shark", "roasted_venison", "roasted_boar",
+	"roasted_octopus", "roasted_squid", "cooked_fish", "roast_coconut", "coconut"]
 const FISH_REACH_METERS := 1.95
 
 var world_ref: IslandReefWorld
@@ -64,6 +67,7 @@ var vm_equip_drop: float = 0.0
 
 # Build mode & relocation state
 var build_mode_active: bool = false
+var build_cursor_visible := false
 var selected_build_id: String = "foundation"
 var build_yaw_deg: float = 0.0
 var build_preview_pos: Vector3 = Vector3.ZERO
@@ -72,8 +76,9 @@ var build_preview_reason: String = ""
 var _relocate_backup: Dictionary = {} # non-empty when relocating existing piece
 var _ghost: PlacedPiece
 var _web_pointer_lock: JavaScriptObject
+var _had_web_capture := false
+var _recover_capture_on_click := false
 var _look_drag := false
-var _look_drag_distance := 0.0
 var _catch_cooldown := 0.0
 var strike_time := 0.0
 var recovery_cache: ExpeditionMarker
@@ -132,6 +137,7 @@ func _ensure_input_actions() -> void:
 		"toggle_torch": [KEY_F],
 		"toggle_bag": [KEY_TAB, KEY_I],
 		"build_rotate": [KEY_R],
+		"build_cursor": [KEY_T],
 		"build_dismantle": [KEY_X],
 		"build_relocate": [KEY_V],
 		"quicksave": [KEY_F5],
@@ -168,7 +174,7 @@ func _build_rig() -> void:
 	camera.name = "PlayerCamera"
 	camera.fov = 72.0
 	camera.near = 0.06
-	camera.far = 260.0
+	camera.far = 680.0
 	head_pivot.add_child(camera)
 
 	look_ray = RayCast3D.new()
@@ -249,7 +255,10 @@ func _setup_web_pointer_lock() -> void:
 			canvas.addEventListener('keydown', event => {
 				if (event.key === 'F5') event.preventDefault();
 			});
-			return { active: () => document.pointerLockElement === canvas };
+			return {
+				active: () => document.pointerLockElement === canvas,
+				allowed: () => Boolean(canCapture && request)
+			};
 		})()
 	""")
 	_web_pointer_lock = JavaScriptBridge.get_interface("vucXanhPointerLock")
@@ -269,6 +278,31 @@ func _rotate_look(relative: Vector2) -> void:
 	vm_sway.y = clampf(vm_sway.y - relative.y * 0.22, -14.0, 14.0)
 
 
+func _input(event: InputEvent) -> void:
+	if _blocks_gameplay():
+		return
+	var mouse_looks := _mouse_captured() or _look_drag or (_recover_capture_on_click and not _uses_cursor())
+	if event is InputEventMouseMotion and mouse_looks:
+		_rotate_look(event.relative)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_RIGHT and (_look_drag or not _mouse_captured()):
+			_look_drag = event.pressed
+			get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed and _recover_capture_on_click and not _uses_cursor() and not _mouse_captured():
+			_sync_mouse_mode()
+			_cut_requires_release = true
+			get_viewport().set_input_as_handled()
+
+
+func _blocks_gameplay() -> bool:
+	return title_input_locked or is_paused or is_modal_open
+
+
+func _uses_cursor() -> bool:
+	return _blocks_gameplay() or (build_mode_active and build_cursor_visible)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if title_input_locked:
 		return
@@ -277,6 +311,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("pause_game"):
+		get_viewport().set_input_as_handled()
 		if is_modal_open:
 			set_modal_open(false)
 			modal_requested.emit("")
@@ -303,21 +338,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_open_panel("map")
 		return
 
-	if event is InputEventMouseMotion and (_mouse_captured() or _look_drag):
-		_rotate_look(event.relative)
-		if _look_drag:
-			_look_drag_distance += event.relative.length()
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
-		if event.pressed:
-			_look_drag = not _mouse_captured()
-			_look_drag_distance = 0.0
-		else:
-			_look_drag = false
-			if build_mode_active and _look_drag_distance < 6.0:
-				cancel_build_mode()
-		get_viewport().set_input_as_handled()
-		return
-	elif event is InputEventMouseButton and event.pressed:
+	if event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
 		if build_mode_active and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var index := GameConfig.BUILD_ORDER.find(selected_build_id)
@@ -330,13 +351,20 @@ func _unhandled_input(event: InputEvent) -> void:
 				try_place_selected_building()
 			elif equipped_slot == 1:
 				toggle_torch()
+			elif equipped_slot in [6, 8, 9] and _try_hunt_targeted():
+				return
 			elif equipped_slot in [6, 7, 9]:
 				try_harvest()
 			elif equipped_slot == 8 or (equipped_slot == 0 and is_submerged):
 				try_catch_fish()
 
-	if event.is_action_pressed("capture_mouse") and not build_mode_active:
+	if event.is_action_pressed("capture_mouse"):
+		build_cursor_visible = false
 		_sync_mouse_mode()
+	elif event.is_action_pressed("build_cursor") and build_mode_active:
+		build_cursor_visible = not build_cursor_visible
+		_sync_mouse_mode()
+		_emit_state()
 	elif event.is_action_pressed("slot_empty"):
 		select_empty_hand()
 	elif event.is_action_pressed("slot_torch"):
@@ -404,13 +432,26 @@ func _sync_mouse_mode() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_look_drag = false
-	var free_mouse := is_paused or is_modal_open or build_mode_active or title_input_locked
-	if free_mouse:
+	if _uses_cursor():
+		_had_web_capture = false
+		_recover_capture_on_click = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif not _mouse_captured():
-		# Force a fresh request when a previous Web request was denied.
+		_recover_capture_on_click = _web_pointer_lock != null and bool(_web_pointer_lock.allowed())
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _watch_browser_pointer_lock() -> void:
+	if _web_pointer_lock == null or _uses_cursor():
+		return
+	if _mouse_captured():
+		_had_web_capture = true
+		_recover_capture_on_click = false
+	elif _had_web_capture:
+		# Browser Esc can be consumed before Godot receives the key.
+		_had_web_capture = false
+		_recover_capture_on_click = bool(_web_pointer_lock.allowed())
 
 
 func select_empty_hand() -> void:
@@ -468,6 +509,7 @@ func set_build_mode(active: bool) -> void:
 		cancel_build_mode()
 		return
 	build_mode_active = true
+	build_cursor_visible = false
 	_sync_mouse_mode()
 	equipped_slot = 5
 	torch_lit = false
@@ -510,6 +552,7 @@ func cancel_build_mode() -> void:
 		_relocate_backup.clear()
 		status_toast.emit("Đã hủy di dời — giữ nguyên vị trí cũ.")
 	build_mode_active = false
+	build_cursor_visible = false
 	_sync_mouse_mode()
 	if _ghost != null:
 		_ghost.visible = false
@@ -584,6 +627,7 @@ func try_place_selected_building() -> Dictionary:
 	_relocate_backup.clear()
 	if is_relocating:
 		build_mode_active = false
+		build_cursor_visible = false
 		_ghost.visible = false
 		_sync_mouse_mode()
 		equipped_slot = 0
@@ -662,7 +706,7 @@ func try_relocate_targeted() -> Dictionary:
 	build_yaw_deg = p.grid_yaw_deg
 	world_ref.remove_placed_piece(p)
 	set_build_mode(true)
-	status_toast.emit("Đang di dời %s — [Click] đặt mới, [Chuột phải] hủy." % String(GameConfig.BUILD_PIECES[selected_build_id]["name"]))
+	status_toast.emit("Đang di dời %s — [Click] đặt mới, [B/Esc] hủy." % String(GameConfig.BUILD_PIECES[selected_build_id]["name"]))
 	return {"ok": true}
 
 
@@ -674,8 +718,21 @@ func try_interact_targeted() -> bool:
 	if current_target == null:
 		return false
 
+	if current_target is WildlifeAnimal:
+		var animal := current_target as WildlifeAnimal
+		if not _within_pickup_reach() or animal.health > 0:
+			return false
+		var meat := animal.collect(bag)
+		status_toast.emit("Đã lấy %s. Nướng tại Bếp lửa." % GameConfig.ITEMS[animal.spec["food"]]["name"].to_lower() if meat["ok"] else String(meat["reason"]))
+		if meat["ok"]:
+			sound_cue.emit("pickup")
+			_emit_state()
+		return bool(meat["ok"])
 	if current_target is ExpeditionMarker:
-		return _interact_expedition(current_target as ExpeditionMarker)
+		var marker := current_target as ExpeditionMarker
+		if marker.marker_id in [ExpeditionWorld.COASTAL_SUPPLIES, "recovery"] and not _within_pickup_reach():
+			return false
+		return _interact_expedition(marker)
 	if current_target is PickupItem:
 		var item := current_target as PickupItem
 		if item.interact_kind == "fixture":
@@ -699,7 +756,9 @@ func try_interact_targeted() -> bool:
 			_emit_state()
 			return true
 		else:
-			if not item.is_available():
+			if not item.is_available() or not _within_pickup_reach():
+				if item.is_available():
+					status_toast.emit("Lại gần hơn để nhặt %s." % item.display_name.to_lower())
 				return false
 			var res := bag.add_item(item.item_id, item.qty)
 			if not bool(res["ok"]):
@@ -845,7 +904,7 @@ func apply_jelly_sting(away: Vector3) -> void:
 
 
 func consume_quick_food() -> Dictionary:
-	for fid in ["smoked_fish", "cooked_fish", "roast_coconut", "coconut"]:
+	for fid in QUICK_FOODS:
 		for i in bag.slots.size():
 			if not bag.slots[i].is_empty() and String(bag.slots[i]["item_id"]) == fid:
 				return use_bag_slot(i)
@@ -945,6 +1004,7 @@ func _physics_process(delta: float) -> void:
 	if is_paused or is_modal_open or title_input_locked:
 		return
 
+	_watch_browser_pointer_lock()
 	if not _mouse_captured():
 		var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 		if look != Vector2.ZERO:
@@ -1070,8 +1130,15 @@ func _update_look_ray() -> void:
 		previous.set_targeted(false)
 	if col is PickupItem:
 		current_target = col
-		col.set_targeted(true)
-		current_prompt = col.get_prompt_text()
+		var reachable: bool = col.interact_kind != "item" or _within_pickup_reach()
+		col.set_targeted(reachable)
+		current_prompt = col.get_prompt_text() if reachable else "Lại gần hơn · " + col.display_name
+	elif col is WildlifeAnimal:
+		current_target = col
+		var animal := col as WildlifeAnimal
+		current_prompt = ("Lại gần để lấy thịt · " + String(animal.spec["name"])) if animal.health == 0 and not _within_pickup_reach() else animal.prompt()
+		if animal.health > 0:
+			current_prompt += " · Cần Lao gia cố [9]" if animal.species == "shark" and not unlocked_gear.has("reef_spear") else " · [Click] Săn bằng lao"
 	elif col is ReefFish and equipped_slot in [0, 8] and is_submerged:
 		current_target = col
 		current_prompt = ("[Click] Lao cá" if equipped_slot == 8 else "[Chuột trái] Vồ cá") if _fish_in_reach() else "Bơi gần hơn để bắt cá"
@@ -1085,6 +1152,8 @@ func _update_look_ray() -> void:
 		current_prompt = marker.prompt
 		if marker.marker_id == "pier_mooring_post" and not world_ref.expedition.can_recall_raft():
 			current_prompt = "Cọc neo · Dùng khi bè ở cách bến hơn 18 m"
+		if marker.marker_id in [ExpeditionWorld.COASTAL_SUPPLIES, "recovery"] and not _within_pickup_reach():
+			current_prompt = "Lại gần để lấy vật tư"
 		if marker.marker_id == "predator":
 			current_prompt = "Cá săn mồi · Dao lặn [0] rồi [Click] để xua"
 	elif col is PlacedPiece:
@@ -1094,6 +1163,10 @@ func _update_look_ray() -> void:
 		current_target = col
 		var hatch := col as LockedHatch
 		current_prompt = hatch.get_prompt_text(unlocked_gear.has(hatch.required_gear), equipped_slot == 4)
+
+
+func _within_pickup_reach() -> bool:
+	return head_pivot.global_position.distance_squared_to(look_ray.get_collision_point()) <= PICKUP_REACH_METERS * PICKUP_REACH_METERS
 
 
 func _respawn_at_beach() -> void:
@@ -1152,6 +1225,7 @@ func get_hud_state() -> Dictionary:
 		"has_air_pump": has_station("air_pump"),
 		"pressure_risk": survival.depth_meters > 42.0 and not unlocked_gear.has("deep_suit"),
 		"tool_icon": _tool_icon(),
+		"forged_tool": (equipped_slot == 6 and unlocked_gear.has("iron_axe")) or (equipped_slot == 7 and unlocked_gear.has("alloy_pick")),
 		"tool_gear": unlocked_gear,
 		"strike": sin(strike_time / 0.30 * PI),
 		"cut_fraction": _cut_hatch.cut_progress / LockedHatch.CUT_SECONDS if is_instance_valid(_cut_hatch) and current_target == _cut_hatch else 0.0,
@@ -1162,7 +1236,7 @@ func get_hud_state() -> Dictionary:
 		"thirst_pct": survival.thirst,
 		"bag_weight": bag.get_total_weight_kg(),
 		"bag_max_weight": bag.max_weight_kg,
-		"food_count": bag.count_item("smoked_fish") + bag.count_item("cooked_fish") + bag.count_item("roast_coconut") + bag.count_item("coconut"),
+		"food_count": _quick_food_count(),
 		"drink_count": bag.count_item("clean_water") + bag.count_item("coconut"),
 		"has_cutter": unlocked_gear.has("dive_cutter"),
 		"low_water_guide": survival.low_water_guide_active,
@@ -1172,6 +1246,8 @@ func get_hud_state() -> Dictionary:
 		"waypoints": _get_waypoints(),
 		"prompt_text": current_prompt,
 		"build_active": build_mode_active,
+		"build_cursor": build_cursor_visible,
+		"recover_mouse": _recover_capture_on_click,
 		"build_piece_id": selected_build_id,
 		"build_valid": build_preview_valid,
 		"build_reason": build_preview_reason,
@@ -1602,7 +1678,11 @@ func try_sleep() -> bool:
 
 
 func apply_predator_bite(away: Vector3) -> void:
-	survival.health = maxf(0.0, survival.health - 15.0)
+	apply_wildlife_hit(away, 15.0)
+
+
+func apply_wildlife_hit(away: Vector3, damage: float) -> void:
+	survival.health = maxf(0.0, survival.health - damage)
 	_sting_push = away.normalized() * 2.6
 	sound_cue.emit("sting")
 
@@ -1790,3 +1870,46 @@ func _finish_cutting(hatch: LockedHatch) -> void:
 	else:
 		status_toast.emit("Đã cắt cửa nhiệt. Tìm bản vẽ áp suất và chốt thoát ở cuối khoang.")
 	sound_cue.emit("craft")
+
+
+func _try_hunt_targeted() -> bool:
+	_update_look_ray()
+	var animal := current_target as WildlifeAnimal
+	if not is_instance_valid(animal):
+		return false
+	if animal.health <= 0:
+		status_toast.emit("Bấm [E] để lấy thịt.")
+		return true
+	if _catch_cooldown > 0.0:
+		return true
+	if not unlocked_gear.has(GameConfig.TOOL_SLOTS.get(equipped_slot, "")):
+		return true
+	var upgraded_spear := equipped_slot == 8 and unlocked_gear.has("reef_spear")
+	if animal.species == "shark" and not upgraded_spear:
+		status_toast.emit("Cá mập rạn cần Lao săn gia cố [9].")
+		return true
+	var strike_reach := 3.7 if equipped_slot == 8 else 2.15
+	if head_pivot.global_position.distance_to(look_ray.get_collision_point()) > strike_reach:
+		status_toast.emit("Lại gần hơn để săn.")
+		return true
+	var damage := 1
+	if equipped_slot == 8:
+		damage = 3 if upgraded_spear else 2
+	elif equipped_slot == 6 and unlocked_gear.has("iron_axe"):
+		damage = 2
+	_catch_cooldown = 0.45
+	strike_time = 0.30
+	if animal.strike(damage, animal.position - global_position):
+		sound_cue.emit("snap")
+		if animal.health == 0:
+			status_toast.emit("[E] Lấy thịt rồi mang về Bếp lửa để nướng.")
+	_update_look_ray()
+	_emit_state()
+	return true
+
+
+func _quick_food_count() -> int:
+	var total := 0
+	for id in QUICK_FOODS:
+		total += bag.count_item(id)
+	return total

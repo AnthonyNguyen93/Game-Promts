@@ -20,7 +20,10 @@ func _run() -> void:
 	diver.autosave_enabled = false
 	await physics_frame
 	_check(not world.legacy_route and exp.explored.size() == 9, "Fresh campaign starts with a locally revealed chart")
-	_check(world.get_terrain_height(112.0, -63.0) > 3.0 and world.get_terrain_height(21.0, 145.0) > 3.0, "Both island centers have walkable ground")
+	for center: Vector2 in [GameConfig.NORTHEAST_ISLAND, GameConfig.SOUTH_ISLAND]:
+		_check(world.get_terrain_height(center.x, center.y) > 8.0, "Expanded island has walkable upland")
+	_check(world.get_terrain_height(112.0, -63.0) > 3.0 and world.get_terrain_height(21.0, 145.0) > 3.0,
+		"Older checkpoints still have dry land on the original islands")
 	_check(world.get_terrain_height(95.0, 26.0) < -17.0 and world.get_terrain_height(131.0, 23.0) < -31.0 and world.get_terrain_height(176.0, 48.0) < -50.0, "Reef, freighter, and cave reach different depth tiers")
 
 	diver.set_physics_process(false)
@@ -70,14 +73,15 @@ func _run() -> void:
 	for i in 84:
 		exp.sail(1.0 / 60.0, Vector2(0.0, -1.0), diver)
 	_check(world._dock_raft.position.distance_to(before) > 3.0 and diver.global_position.distance_to(world._dock_raft.position) < 2.0, "Sailing moves the player and hull within the water")
-	for target in [GameConfig.NORTHEAST_ISLAND, Vector2(138, 8), GameConfig.SOUTH_ISLAND]:
+	for target in [Vector2(171, -20), GameConfig.NORTHEAST_ISLAND, Vector2(282, -103), Vector2(260, 190), GameConfig.SOUTH_ISLAND]:
 		var short := Vector2(world._dock_raft.position.x, world._dock_raft.position.z)
 		var direction: Vector2 = target - short
 		world._dock_raft.rotation.y = atan2(-direction.x, -direction.y)
 		for i in ceili(direction.length() / 9.7 * 60.0):
 			exp.sail(1.0 / 60.0, Vector2(0.0, -1.0), diver)
 		short = Vector2(world._dock_raft.position.x, world._dock_raft.position.z)
-		_check(short.distance_to(target) < 30.0, "Continuous travel reaches coastline waypoint %s (%.1f m)" % [target, short.distance_to(target)])
+		var coast: bool = target in [GameConfig.NORTHEAST_ISLAND, GameConfig.SOUTH_ISLAND]
+		_check(short.distance_to(target) < (54.0 if coast else 14.0), "Continuous travel reaches waypoint %s (%.1f m)" % [target, short.distance_to(target)])
 	_check(diver.near_station("raft") and exp.cargo != diver.chest, "Raft cargo is available and separate from island storage")
 	exp.cargo.add_item("iron_scrap", 1)
 	exp.leave_raft(diver)

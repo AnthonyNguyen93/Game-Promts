@@ -29,24 +29,32 @@ Khi cập nhật link chơi thử, đóng gói đầu ra của script thành th�
 ## Play Guide & Progression Loop
 1. **Controls:**
    - `W A S D`: Walk on island/house/pier; 3D swim toward look direction underwater
-   - Chuột để nhìn. Nếu trình duyệt chặn khóa con trỏ, giữ chuột phải kéo hoặc dùng bốn phím mũi tên. Phím `P` thử khóa lại con trỏ.
+   - Dùng chuột để nhìn. Sau khi trình duyệt nhả chuột bằng `Esc`, bấm vào cảnh để khóa lại. Trong iframe chặn khóa con trỏ, giữ chuột phải rồi kéo để nhìn hoặc dùng phím mũi tên.
    - `Shift` chạy hoặc bơi nhanh và tốn thể lực. Bơi nhanh dưới mặt nước dùng thêm 30% khí. Thả Shift để hồi sức. `Space` nổi lên hoặc nhảy, `Ctrl` / `C` lặn xuống.
-   - `E`: Pick up items, drink at NW Freshwater Spring, open Chest/Campfire/Workbench, collect Water Collector, pump O₂ at Air Pump, cut Wreck Hatch, or repair Hilltop Signal Tower
+   - `E` nhặt vật phẩm hoặc lấy thịt khi ngắm trong tầm 2,25 m. Dùng `E` để uống ở suối Tây Bắc, mở rương và trạm, lấy nước, nạp khí, cắt cửa khoang và sửa tháp.
    - `1`: Tay không, bơi sát cá và bấm chuột trái để vồ · `2`: Cầm đèn · `F` hoặc chuột trái khi cầm đèn: Bật/tắt · `3`: Ăn nhanh · `4`: Uống nhanh · `5`: Máy cắt · `6` / `B`: Xây dựng
-   - Trong chế độ xây: bấm nút hoặc cuộn để chọn mẫu, `R` xoay, chuột trái đặt. Kéo chuột phải để nhìn, bấm chuột phải hoặc `Esc` để hủy. Khi đứng ngoài chế độ xây, nhìn vào công trình rồi bấm `V` để di dời hoặc `X` để tháo.
+   - Trong chế độ xây, vẫn dùng chuột để nhìn. Cuộn để chọn mẫu, `R` xoay và chuột trái để đặt. `T` bật hoặc tắt con trỏ chọn bản vẽ. Khi con trỏ hiện, giữ chuột phải và kéo để nhìn. `B` hoặc `Esc` đóng bản vẽ. Khi đứng ngoài chế độ xây, nhìn vào công trình rồi bấm `V` để di dời hoặc `X` để tháo.
    - `Tab` / `I` mở túi. Khi mở túi hoặc trạm, mô phỏng tạm dừng. Đóng bằng `Tab`, `Esc` hoặc nút Đóng. Lưu bằng `F5` hoặc nút trong menu tạm dừng.
    - `J` xem mục tiêu, tài liệu và điều khiển. `H` dùng gel sơ cứu, `Q` thả một cá tươi làm mồi khi đang lặn. Cầm máy cắt `5` và giữ `E` hoặc chuột trái trong 2,2 giây để cắt cửa khoang.
    - `7` / `8` / `9` / `0` trang bị rìu, cuốc, lao cá, dao lặn. Ngắm rồi bấm chuột trái để đánh. Bản nâng cấp tự thay vào ô dụng cụ cũ.
    - `M` mở bản đồ. `G` đặt phao khi lặn. `N` ngủ dưới mái vào ban đêm. Trên bè, `W/S` tiến/lùi, `A/D` lái, `E` lên/xuống và `K` mở khoang hàng.
 2. **Tuyến quần đảo trong ván mới**
-   - **Bờ đảo.** Gom gỗ trôi và đá cuội để chế rìu/cuốc ngay trong túi. Chặt bụi cọ lấy sợi dừa, đập đá lấy đá lửa. Dựng nền, rương và bếp. Có thể uống nước tại suối Tây Bắc.
+   - **Bờ đảo.** Tìm gỗ trôi theo vệt triều, đá cuội ở chân vách và sợi dừa dưới tán cọ. Có thể chế rìu/cuốc ngay trong túi. Chặt bụi cọ lấy sợi dừa, đập đá lấy đá lửa. Dựng nền, rương và bếp. Có thể uống nước tại suối Tây Bắc.
    - **Đầm phá 0–10 m.** Từ cầu tàu đến thuyền cứu hộ, lấy mô-đun cắt, đồng và cao su. Dựng bàn chế tạo và trạm bơm. Mặt nước hồi hơi thở, còn khí nén cần trạm bơm hoặc cột bọt dưới biển.
    - **Tàu đắm ven bờ.** Lấy hộp vật tư và hải đồ trong khoang sau cửa khóa. Đọc lại hải đồ trong Nhật ký [J].
-   - **Hai đảo phụ và Rạn Ngoài 10–25 m.** Chế bè ở bàn chế tạo sau khi thu hồi vật tư và hải đồ. Đọc nhật ký ở Đảo Đông Bắc và lấy gỗ cứng, sắt. Đọc bản vẽ ở Đảo Đá Nam để mở chân vịt, balo và bình lớn. Rạn Ngoài có đồng, thạch anh, san hô và cột bọt khí. Cá săn mồi khó phát hiện bạn hơn khi tắt đèn hoặc núp sau đá.
+   - **Quần đảo rộng 1.050 × 1.050 m.** Chế bè sau khi thu hồi vật tư và hải đồ. Đảo Đông Bắc và Đảo Đá Nam đều cách trung tâm đảo chính khoảng 450 m. Đọc nhật ký ở Đảo Đông Bắc và lấy gỗ cứng, sắt. Đọc bản vẽ ở Đảo Đá Nam để mở chân vịt, balo và bình lớn. Hai đảo nhỏ ven bờ là Đảo Bụi Sim và Bãi Đá Nam. Rạn Ngoài có đồng, thạch anh, san hô và cột bọt khí.
    - **Tàu Hàng 25–42 m.** Chế máy cắt nhiệt, nạp đầy bình và mang đèn. Cắt cửa ở đầu nam, thu pin, linh kiện và bản vẽ chịu áp suất. Mở chốt thoát ở đầu bắc từ bên trong.
    - **Hang Ngầm dưới 42 m.** Dùng bàn nghiên cứu chế đồ chịu áp suất. Mang theo phao và đèn, dùng cuốc hợp kim nếu muốn khai thác Titan. Mang Lõi tín hiệu từ nhánh phải về tháp trên đảo chính. Sau khi sửa tháp, có thể tiếp tục xây dựng và khám phá.
 
 Kho căn cứ mở rộng từ 18 lên 36 ô khi dựng Kho đồ lớn. Khoang bè có 8 ô riêng. Túi đồ rơi có dấu trên bản đồ, còn trang bị đã chế và vật phẩm nhiệm vụ vẫn theo người chơi. Save v2 cũ giữ tuyến lấy lõi trong tàu đắm ven bờ. Chọn **Chơi mới** để bắt đầu tuyến lấy lõi trong hang.
+
+## Săn và nướng thịt
+
+- **Cấp 1.** Lợn rừng ở rừng đảo chính và Đảo Đá Nam có thể lao tới khi bị áp sát. Mực ống bơi theo nhóm ở rạn ngoài và ven Đảo Đá Nam, ở độ sâu 7–22 m.
+- **Cấp 2.** Hươu tránh người ở Đảo Bụi Sim và rừng Đảo Đông Bắc. Bạch tuộc bám gần đáy ở độ sâu 15–41 m, quanh tàu hàng và mép rạn đông bắc.
+- **Cấp 3.** Cá mập rạn giữ lãnh địa ở các luồng biển sâu 12–36 m và cảnh giới trước khi lao. Dùng cá tươi `[Q]` để dụ. Chế Lao săn gia cố ở Bàn chế tạo để săn cá mập.
+
+Trang bị lao `[9]` rồi ngắm và bấm chuột trái. Rìu `[7]` và dao `[0]` cũng dùng được khi ở gần một số loài. Bấm `E` để lấy thịt, mang thịt và gỗ tới Bếp lửa rồi chọn món nướng. Bấm `[3]` để ăn nhanh.
 
 ## Verified Route Collision Fixes (`tests/collision_repro_test.gd` & `tests/full_game_suite_test.gd`)
 Reproduced and resolved the baseline pass-through and doorway/stair blockers before expansion:
@@ -62,8 +70,9 @@ Reproduced and resolved the baseline pass-through and doorway/stair blockers bef
 - `tests/full_game_suite_test.gd`: **34/34 PASS** (inventory weight/transfers, cancel/dismantle/relocate safety, station loop, save/reload house + chest + station reuse, locked/opened hatch collisions, and Signal Tower completion)
 - `tests/save_isolation_test.gd`: **24/24 PASS** (cách ly save, fallback bản sao lưu, tọa độ và phiên bản sai, bật lại autosave khi chơi mới)
 - `tests/playtest_regression_test.gd`: **14/14 PASS** (tạm dừng túi đồ, mẫu xây và toast, vồ cá, sứa, cột bọt, rương cứu hộ và lưu từ Pause).
-- `tests/expedition_test.gd`: **45/45 PASS** (ván mới, khai thác chủ động, khoảng cách trạm, kho bè, bản vẽ, hai cửa tàu hàng, đồ chịu áp suất, túi thu hồi và save v2 cũ).
+- `tests/expedition_test.gd`: **49/49 PASS** (khai thác, bè, đường biển qua hai đảo lớn, bản vẽ, hai cửa tàu hàng, đồ chịu áp suất, túi thu hồi và save v2 cũ).
 - `tests/balance_regression_test.gd`: **50/50 PASS** (thể lực/O2, cắt cửa, hải đồ, vật tư, hồi sinh, bè, trạng thái tải và tương thích save).
+- `tests/wilderness_test.gd`: **28/28 PASS** (xoay khi mở bản vẽ, hủy bằng Esc, tầm nhặt, sinh cảnh, săn, lưu xác thú, nướng và ăn).
 - `tests/windowed_verify_test.gd` (Windowed Forward+ Vulkan GPU `1280×720`, `NVIDIA GeForce GTX 1050 Ti`): **17/17 PASS** (renders valid `1280×720` viewport, real `continue_saved_game()` reload, chest/station reuse, pier swim-to-shore, modular house & wreck hatch collision)
 - Mốc 2–3 giờ là mục tiêu thiết kế. Chưa đo bằng một lượt chơi trọn tuyến trên bản quần đảo.
 

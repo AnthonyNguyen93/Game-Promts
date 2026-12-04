@@ -1,3 +1,17 @@
+# Cloud · Điều khiển xây, quần đảo và săn bắt (2026-12-04)
+
+- Tiếp tục nhánh `feat/vucxanh-visual-playtest` từ `987044521a66ee6488b930269cceda6b6e0e59a9`. Chỉ sửa `VucXanh/` và bàn giao này.
+- B mở bản vẽ và giữ góc nhìn theo chuột. Cuộn để chọn mẫu và T để hiện con trỏ. Kéo chuột phải vẫn xoay được trong chế độ có con trỏ. B hoặc Esc đóng bản vẽ. Khi trình duyệt nhả khóa chuột, bấm vào cảnh để khóa lại. Vật phẩm rời, vật tư trong khoang, phao thu hồi và xác thú dùng tầm nhặt 2,25 m tính từ mắt tới điểm ngắm.
+- Gom tài nguyên đất liền theo vệt triều, cụm đá, gốc cọ và rìa rừng. Rìu/cuốc có hình bàn tay nắm cán với bộ đá và bộ rèn riêng. Cây, mạch quặng và thùng vật tư có tạo hình riêng trước và sau khi khai thác.
+- Bản đồ rộng 1.050 × 1.050 m. Đảo Đông Bắc và Đảo Đá Nam cách đảo chính khoảng 450 m. Tọa độ đất liền của hai đảo cũ trở thành Đảo Bụi Sim và Bãi Đá Nam. Dữ liệu khám phá và công trình cũ giữ tọa độ save v2.
+- Thêm đàn cá ven bờ và ngoài khơi, lợn rừng ở đảo chính và phía nam, hươu ở hai đảo phía bắc, mực ống ở rạn giữa, bạch tuộc dưới đáy và cá mập rạn ở luồng sâu. Có ba cấp sinh vật theo địa bàn và hành vi. Cá mập cần Lao săn gia cố. Thịt đem về Bếp lửa, nướng với gỗ và ăn bằng phím 3. Save v2 đọc thêm tình trạng săn nếu có.
+- Godot `4.7.2.stable.official.ed1daf0bf`. Chạy `godot --headless --path VucXanh --import` rồi `godot --headless --path VucXanh --script res://tests/<suite>.gd` với XDG và save cách ly. Headless 234/234 gồm route 13, collision 22, full 34, save 24, playtest 14, expedition 49, balance 50 và wilderness 28.
+- Xuất Web trong Cloud bằng `taskset -c 0,1 node VucXanh/tools/export-web.mjs VucXanh/build/web-wilderness-final-20261204` với mẫu Web 4.7.2. Bản công khai đóng gói tại `gh-pages` commit `cffe5166ccb1210904b973b21929847b214c92d3`. ZIP thử ngoại tuyến là `VucXanh/build/vuc-xanh-quan-dao-san-bat-20261204-web-audit.zip`. [Chơi Vực Xanh](https://anthonynguyen93.github.io/Game-Promts/) · [Trang thử iframe](https://anthonynguyen93.github.io/Game-Promts/audit-no-pointer-lock.html).
+- Chromium chạy bản Web với ván mới. B giữ khóa chuột, T thả và khóa lại. Mô phỏng trình duyệt nhả khóa rồi bấm vào cảnh lấy lại điều khiển. Esc vẫn dùng được sau đó. Lượt kiểm tra trực tiếp ghi 0 lỗi trình duyệt.
+- Tuyến chèo bè, săn, lưu xác thú và nướng thịt đã chạy tự động. Còn cần một lượt chơi tay trọn tuyến để cân nhắc nhịp chèo bè, độ khó áp sát hươu và mực, và hiệu năng Web trên máy chơi thực.
+
+---
+
 # Cloud · Thể lực, an toàn chuyến lặn và hải đồ ven bờ (2026-12-04)
 
 - Mã Quần Đảo trong workspace được lưu thành commit mốc `9336ea6` trước khi sửa. Chỉ sửa `VucXanh/` và bàn giao này. Save v2 cũ vẫn đọc được. Ván cũ giữ tuyến lấy lõi ven bờ. Ván Quần Đảo đã có bè có thể tiếp tục tuyến đang chơi.

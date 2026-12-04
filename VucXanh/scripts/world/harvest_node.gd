@@ -26,45 +26,24 @@ func setup(id: String, label: String, kind: String, level: int, points: int, loo
 	collision_mask = 0
 	_model = Node3D.new()
 	add_child(_model)
-	var material := StandardMaterial3D.new()
-	material.albedo_color = tint
-	var size := Vector3(1.3, 1.0, 1.1)
+	var size := Vector3(1.30, 0.88, 1.10)
 	match tool:
 		"axe":
-			var log_mesh := CylinderMesh.new()
-			log_mesh.top_radius = 0.26
-			log_mesh.bottom_radius = 0.38
-			log_mesh.height = 1.65
-			_mesh(log_mesh, material, Vector3.UP * 0.38, Vector3(0.1, 0.4, PI * 0.45))
-			var pale := material.duplicate() as StandardMaterial3D
-			pale.albedo_color = tint.lightened(0.24)
-			for i in 4:
-				var splinter := BoxMesh.new()
-				splinter.size = Vector3(0.08, 0.1, 0.78)
-				_mesh(splinter, pale, Vector3(-0.50 + i * 0.26, 0.38 + i * 0.045, 0.17), Vector3(0.3, i * 0.9, 0.0))
-			size = Vector3(1.75, 1.1, 1.05)
+			if yield_items.has("plant_fiber") and not yield_items.has("driftwood"):
+				_build_palm()
+				size = Vector3(1.75, 0.97, 1.75)
+			elif uid.begins_with("salvage_"):
+				_build_crate()
+				size = Vector3(1.29, 0.86, 0.89)
+			else:
+				_build_log()
+				size = Vector3(1.83, 0.68, 0.85)
 		"pick":
-			var rock := SphereMesh.new()
-			rock.radial_segments = 7
-			rock.rings = 3
-			rock.radius = 0.60
-			rock.height = 0.85
-			_mesh(rock, material, Vector3.UP * 0.40, Vector3(0.0, 0.2, 0.0))
-			var vein := material.duplicate() as StandardMaterial3D
-			vein.albedo_color = tint.lightened(0.45)
-			vein.emission_enabled = tier == 2
-			vein.emission = tint
-			for i in 3:
-				var shard := BoxMesh.new()
-				shard.size = Vector3(0.14, 0.09, 0.34)
-				_mesh(shard, vein, Vector3(-0.26 + 0.23 * i, 0.66 - 0.025 * i, 0.24), Vector3(0.3, 0.5, -0.5))
+			_build_outcrop()
 		_:
-			for i in 5:
-				var stalk := CylinderMesh.new()
-				stalk.top_radius = 0.072
-				stalk.bottom_radius = 0.14
-				stalk.height = 0.55 + i * 0.12
-				_mesh(stalk, material, Vector3(-0.4 + i * 0.19, stalk.height * 0.45, cos(i) * 0.22), Vector3(0.22, 0.0, (i - 2) * 0.18))
+			var coral := GouacheMeshes.branching_coral()
+			var cluster := _mesh(coral, load("res://assets/materials/mat_coral_warm.tres"), Vector3.ZERO, Vector3.ZERO)
+			cluster.scale = Vector3.ONE * 0.72
 	_shape = CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size
@@ -81,6 +60,82 @@ func _mesh(mesh: Mesh, material: Material, at: Vector3, angles: Vector3) -> Mesh
 	part.rotation = angles
 	_model.add_child(part)
 	return part
+
+
+func _build_palm() -> void:
+	var leaf := GouacheMeshes.build_palm_frond()
+	var greens := [load("res://assets/materials/mat_foliage_green.tres"), load("res://assets/materials/mat_foliage_bright.tres")]
+	for i in 7:
+		var blade := _mesh(leaf, greens[i % 2], Vector3(0.0, 0.33 + i * 0.015, 0.0),
+			Vector3(-0.14, i * TAU / 7.0, 0.12 + sin(i) * 0.25))
+		blade.scale = Vector3(0.32 + cos(i) * 0.035, 0.72, 0.36)
+	var root := GouacheMeshes.build_coastal_boulder(2)
+	var crown := _mesh(root, load("res://assets/materials/mat_palm_trunk.tres"), Vector3(0.0, 0.12, 0.0), Vector3.ZERO)
+	crown.scale = Vector3(0.31, 0.40, 0.30)
+
+
+func _build_log() -> void:
+	var bark: Material = load("res://assets/materials/mat_palm_trunk.tres")
+	var endgrain: Material = load("res://assets/materials/mat_wood_warm.tres")
+	var branches := SurfaceTool.new()
+	branches.begin(Mesh.PRIMITIVE_TRIANGLES)
+	GouacheMeshes._append_tapered_limb(branches, Vector3(-0.86, 0.23, 0.0), Vector3(0.16, 0.31, 0.05), 0.27, 0.23, 9, false)
+	GouacheMeshes._append_tapered_limb(branches, Vector3(0.16, 0.31, 0.05), Vector3(0.91, 0.34, -0.06), 0.23, 0.17, 9, false)
+	GouacheMeshes._append_tapered_limb(branches, Vector3(-0.34, 0.38, -0.15), Vector3(-0.53, 0.52, -0.38), 0.08, 0.031, 7, true)
+	GouacheMeshes._append_tapered_limb(branches, Vector3(0.27, 0.41, 0.11), Vector3(0.43, 0.56, 0.29), 0.07, 0.026, 7, true)
+	branches.generate_normals()
+	_mesh(branches.commit(), bark, Vector3.ZERO, Vector3.ZERO)
+	for side in [-1.0, 1.0]:
+		var radius := 0.264 if side < 0.0 else 0.166
+		var at := Vector3(-0.858, 0.23, 0) if side < 0.0 else Vector3(0.906, 0.34, -0.06)
+		var disk := CylinderMesh.new()
+		disk.top_radius = radius
+		disk.bottom_radius = radius
+		disk.height = 0.022
+		disk.radial_segments = 9
+		_mesh(disk, endgrain, at, Vector3(0, 0, PI * 0.5))
+		var ring := TorusMesh.new()
+		ring.inner_radius = radius * 0.61
+		ring.outer_radius = radius * 0.66
+		ring.rings = 9
+		ring.ring_segments = 5
+		_mesh(ring, bark, at + Vector3(side * 0.015, 0.0, 0.0), Vector3(0, 0, PI * 0.5))
+
+
+func _build_crate() -> void:
+	var wood: Material = load("res://assets/materials/mat_wood_planks.tres")
+	var trim: Material = load("res://assets/materials/mat_wood_dark.tres")
+	var chest := BoxMesh.new()
+	chest.size = Vector3(1.24, 0.62, 0.80)
+	_mesh(chest, wood, Vector3(0, 0.33, 0), Vector3(0.10, 0, -0.09))
+	for x in [-0.37, 0.39]:
+		var band := BoxMesh.new()
+		band.size = Vector3(0.11, 0.64, 0.83)
+		_mesh(band, trim, Vector3(x, 0.33, 0), Vector3(0.10, 0, -0.09))
+	var broken := BoxMesh.new()
+	broken.size = Vector3(0.85, 0.065, 0.16)
+	_mesh(broken, trim, Vector3(0.16, 0.56, 0.30), Vector3(0.04, -0.35, 0.25))
+
+
+func _build_outcrop() -> void:
+	var ore := not yield_items.has("stone")
+	var stonemat := (load("res://assets/materials/mat_coastal_stone.tres") as ShaderMaterial).duplicate() as ShaderMaterial
+	stonemat.set_shader_parameter("lit_color", Color("#9F9B8A").lerp(tint, 0.46))
+	stonemat.set_shader_parameter("shadow_color", Color("#545B54").lerp(tint.darkened(0.37), 0.36))
+	var stone := GouacheMeshes.build_coastal_boulder(absi(uid.hash()) % 3 + 1)
+	var slab := _mesh(stone, stonemat, Vector3(-0.10, 0.10, 0.0), Vector3(0, -0.46, 0.0))
+	slab.scale = Vector3(0.56, 0.67, 0.61)
+	if not ore:
+		return
+	var vein := stonemat.duplicate() as ShaderMaterial
+	vein.set_shader_parameter("lit_color", tint.lightened(0.25))
+	vein.set_shader_parameter("shadow_color", tint.darkened(0.26))
+	if tier >= 2:
+		vein.set_shader_parameter("emission_color", tint)
+		vein.set_shader_parameter("emission_strength", 0.23)
+	for i in 5:
+		var seam := _mesh(stone, vein, Vector3(-0.28 + 0.14 * i, 0.43 - 0.031 * i, 0.15 + 0.045 * i), Vector3(0.22, -0.46, 0.32))
+		seam.scale = Vector3(0.11, 0.12, 0.11)
 
 
 func required_tool() -> String:
@@ -131,8 +186,6 @@ func set_health(points: int) -> void:
 	collision_layer = 8 if visible else 0
 	if health == 0:
 		_rest = 180.0 if tier == 1 else 420.0
-	var progress := float(health) / float(max_health)
-	_model.scale = Vector3.ONE * lerpf(0.72, 1.0, progress)
 
 
 func step(delta: float) -> void:

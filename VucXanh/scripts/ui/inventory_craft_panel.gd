@@ -171,8 +171,8 @@ func _show_item_detail() -> void:
 			_action("Dùng một món", func(): _show_result(_diver.use_bag_slot(_selected_slot), "Đã dùng một món."))
 	elif item.get("quest_protected", false):
 		_detail.add_child(_wrapped("Vật phẩm nhiệm vụ. Xem mục tiêu trên HUD để biết bước tiếp theo."))
-	elif entry["item_id"] == "raw_fish":
-		_detail.add_child(_wrapped("Nấu ở bếp lửa để làm thức ăn."))
+	elif item.get("kind") == "raw":
+		_detail.add_child(_wrapped("Mang tới Bếp lửa để nướng chín."))
 	else:
 		_detail.add_child(_wrapped("Nguyên liệu xây dựng hoặc chế tạo."))
 	if _active_tab in ["chest", "raft", "recovery"] and _diver.near_station(_active_tab) and (_active_tab != "recovery" or _selected_chest):
