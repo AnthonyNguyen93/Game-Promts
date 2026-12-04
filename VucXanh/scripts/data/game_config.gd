@@ -28,10 +28,22 @@ const BAG_SLOT_COUNT := 14
 
 # Survival & Pacing (targeted for 2-3 hour exploration + shelter within 15-25 min)
 const MAX_HEALTH := 100.0
+const MAX_STAMINA := 100.0
+const SPRINT_STAMINA_PER_SEC := 18.0
+const STAMINA_REGEN_PER_SEC := 26.0
+const SPRINT_RECOVERY_THRESHOLD := 25.0
+const FAST_SWIM_AIR_MULTIPLIER := 1.3
+const WELL_FED_THRESHOLD := 70.0
+const WELL_FED_STAMINA_MULTIPLIER := 1.15
+const WELL_FED_SWIM_MULTIPLIER := 1.06
+const WELL_FED_HP_PER_SEC := 1.5
+const SMOKED_FISH_BUFF_SECONDS := 180.0
+const SMOKED_FISH_STAMINA_MULTIPLIER := 0.85
+const HOME_WATERS_RADIUS := 65.0
 const MAX_HUNGER := 100.0
 const MAX_THIRST := 100.0
-const HUNGER_DRAIN_PER_SEC := 0.0085     # ~0.51% / min
-const THIRST_DRAIN_PER_SEC := 0.0115     # ~0.69% / min
+const HUNGER_DRAIN_PER_SEC := 0.032
+const THIRST_DRAIN_PER_SEC := 0.048
 const STARVATION_HP_LOSS_PER_SEC := 1.4
 const DEHYDRATION_HP_LOSS_PER_SEC := 1.8
 const BREATH_HOLD_MAX_SECONDS := 28.0    # Surface lungs reserve (distinct from Air Tank!)
@@ -49,6 +61,8 @@ const RESCUE_BOAT_POS := Vector3(23.5, -4.4, -4.5)
 const HERO_WRECK_POS := Vector3(46.8, -7.4, 2.0)
 
 const ITEMS := {
+	"coral_salve": {"name": "Gel sơ cứu san hô", "weight_kg": 0.35, "max_stack": 6, "kind": "medicine", "health": 45.0, "icon": "icon_coral"},
+	"smoked_fish": {"name": "Cá hun khói đi biển", "weight_kg": 0.60, "max_stack": 6, "kind": "food", "hunger": 55.0, "stamina_buff": SMOKED_FISH_BUFF_SECONDS, "icon": "icon_cooked_fish"},
 	"hardwood": {"name": "Gỗ cứng", "weight_kg": 0.7, "max_stack": 12, "kind": "resource", "icon": "icon_wood"},
 	"resin": {"name": "Nhựa cây", "weight_kg": 0.3, "max_stack": 10, "kind": "resource", "icon": "icon_coral"},
 	"flint": {"name": "Đá lửa", "weight_kg": 0.4, "max_stack": 10, "kind": "resource", "icon": "icon_stone"},
@@ -76,10 +90,12 @@ const ITEMS := {
 
 const BUILD_ORDER := [
 	"foundation", "floor", "wall", "doorway", "roof", "stairs",
-	"chest", "campfire", "workbench", "water_collector", "air_pump", "research", "fish_trap", "large_chest"
+	"chest", "campfire", "workbench", "water_collector", "air_pump", "research", "fish_trap", "large_chest", "beacon_lantern", "hammock"
 ]
 
 const BUILD_PIECES := {
+	"beacon_lantern": {"name": "Đèn lồng hải đăng", "category": "station", "cost": {"driftwood": 2, "flint": 2, "resin": 1, "quartz_crystal": 1}},
+	"hammock": {"name": "Võng nghỉ", "category": "station", "cost": {"driftwood": 3, "plant_fiber": 4}},
 	"research": {"name": "Bàn nghiên cứu", "category": "station", "cost": {"driftwood": 4, "copper_scrap": 1, "quartz_crystal": 1}},
 	"fish_trap": {"name": "Bẫy cá", "category": "station", "cost": {"driftwood": 2, "plant_fiber": 3}},
 	"large_chest": {"name": "Kho đồ lớn", "category": "station", "cost": {"hardwood": 3, "iron_scrap": 2}},
@@ -97,6 +113,8 @@ const BUILD_PIECES := {
 }
 
 const RECIPES := {
+	"coral_salve": {"name": "Gel sơ cứu san hô", "station": "campfire", "alternate_station": "research", "kind": "item", "out_id": "coral_salve", "out_qty": 1, "ingredients": {"coral_sample": 2, "resin": 1}, "icon": "icon_coral", "tier": 2, "benefit": "Hồi 45 máu trên cạn hoặc dưới nước. Dùng nhanh bằng [H]."},
+	"smoked_fish": {"name": "Cá hun khói đi biển", "station": "campfire", "kind": "item", "out_id": "smoked_fish", "out_qty": 1, "ingredients": {"raw_fish": 2, "hardwood": 1, "resin": 1}, "icon": "icon_cooked_fish", "tier": 3, "benefit": "Hồi 55 đói và giảm 15% tiêu hao thể lực trong 3 phút."},
 	"craft_stone_axe": {"name": "Rìu đá", "station": "bag", "kind": "gear", "gear_id": "stone_axe", "ingredients": {"driftwood": 1, "stone": 1}, "icon": "icon_axe", "tier": 1, "benefit": "Trang bị [7]. Chặt gỗ và bụi cọ, lấy sợi dừa."},
 	"craft_stone_pick": {"name": "Cuốc đá", "station": "bag", "kind": "gear", "gear_id": "stone_pick", "ingredients": {"driftwood": 1, "stone": 1}, "icon": "icon_pick", "tier": 1, "benefit": "Trang bị [8]. Khai thác đá, đồng và thạch anh."},
 	"craft_fish_spear": {"name": "Lao bắt cá", "station": "workbench", "kind": "gear", "gear_id": "fish_spear", "ingredients": {"driftwood": 2, "flint": 1, "plant_fiber": 1}, "icon": "icon_spear", "tier": 2, "benefit": "Trang bị [9]. Tăng tầm bắt cá lên 3,7 m."},

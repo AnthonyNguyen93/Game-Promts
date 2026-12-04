@@ -25,6 +25,8 @@ func _check(cond: bool, msg: String) -> void:
 func _run() -> void:
 	DisplayServer.window_set_size(Vector2i(1280, 720))
 	DisplayServer.window_set_title("VỰC XANH — Windowed GPU Verification")
+	if "--software-renderer" in OS.get_cmdline_user_args():
+		root.scaling_3d_scale = 0.50
 
 	var gpu_name := RenderingServer.get_video_adapter_name()
 	print("WINDOWED_ENV: gpu='%s' size=%s" % [gpu_name, str(DisplayServer.window_get_size())])
@@ -44,7 +46,7 @@ func _run() -> void:
 
 	# Render check in real Forward+ window
 	var frame_img := root.get_texture().get_image()
-	_check(frame_img != null and not frame_img.is_empty() and frame_img.get_width() == 1280 and frame_img.get_height() == 720, "Forward+ window renders valid 1280x720 image")
+	_check(frame_img != null and not frame_img.is_empty() and frame_img.get_width() == 1280 and frame_img.get_height() == 720, "Window renders valid 1280x720 image")
 
 	# Build player modular house & stations + save state
 	var f0 := w.compute_build_snap("foundation", Vector3(-12.0, 0.0, 7.2), 0.0)
@@ -133,7 +135,10 @@ func _run() -> void:
 	d2.head_pivot.rotation.x = d2.pitch
 	await _step(2)
 	d2._update_look_ray()
-	_check(d2.try_interact_targeted() and w2.wreck_hatch.is_cut, "Windowed: Dive Cutter opens cargo hatch")
+	Input.action_press("interact")
+	await _step(140)
+	Input.action_release("interact")
+	_check(w2.wreck_hatch.is_cut, "Windowed: Dive Cutter opens cargo hatch")
 	_check(await _walk_seam(d2, door_outside, door_inside, false, 80), "Windowed: Swims through cut doorway into cargo hold")
 
 	main2.queue_free()

@@ -4,6 +4,9 @@ extends Node
 const RATE := 22050
 # Duration, start and end pitch, noise mix, peak gain.
 const CUES := {
+	"cutting": [0.21, 640.0, 310.0, 0.74, 0.18],
+	"regulator": [0.44, 112.0, 66.0, 0.88, 0.09],
+	"regulator_quick": [0.28, 152.0, 79.0, 0.90, 0.14],
 	"sand": [0.13, 108.0, 55.0, 0.83, 0.19],
 	"harvest_axe": [0.16, 165.0, 52.0, 0.58, 0.34],
 	"harvest_pick": [0.19, 780.0, 205.0, 0.66, 0.29],

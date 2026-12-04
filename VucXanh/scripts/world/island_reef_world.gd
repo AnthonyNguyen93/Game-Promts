@@ -11,6 +11,7 @@ var _env: Environment
 var _sun_light: DirectionalLight3D
 var _water_mat: ShaderMaterial
 var _sun_beams: Node3D
+var _marine_snow: CPUParticles3D
 var _dock_raft: Node3D
 var _wreck_beacon: WreckBeacon
 var wreck_hatch: LockedHatch
@@ -43,6 +44,7 @@ func _ready() -> void:
 	_build_island_shelter_and_framing()
 	_build_pier_and_sailboat()
 	_build_water_surface_and_volume()
+	_build_marine_snow()
 	_build_underwater_reef_and_wreck()
 	_placed_root = Node3D.new()
 	_placed_root.name = "PlayerBuildings"
@@ -102,6 +104,10 @@ func _base_terrain_height(x: float, z: float) -> float:
 func update_atmosphere(submerged: bool, depth_m: float, eye: Vector3) -> void:
 	if _env == null:
 		return
+	if _marine_snow:
+		_marine_snow.position = eye
+		_marine_snow.emitting = submerged
+		_marine_snow.visible = submerged
 	var hold_shadow := 0.0
 	if submerged and _wreck != null:
 		var local := _wreck.to_local(eye)
@@ -168,6 +174,8 @@ func step_world_simulation(sim_dt: float, diver: FirstPersonDiver) -> void:
 		if is_instance_valid(p):
 			var rain_bonus := 2.0 if p.piece_id == "water_collector" and expedition != null and expedition.clock >= 545.0 and expedition.clock < 640.0 else 1.0
 			p.step_simulation(sim_dt * rain_bonus)
+			if p.piece_id == "beacon_lantern" and expedition != null:
+				p.update_beacon(expedition.daylight())
 	for wi in world_items:
 		if is_instance_valid(wi):
 			wi.step_simulation(sim_dt)
@@ -566,6 +574,7 @@ func _build_pier_and_sailboat() -> void:
 	hull.material_override = mat_warm
 	_dock_raft.add_child(hull)
 	hull.create_convex_collision()
+	_add_solid_box(_dock_raft, "RaftDeck", Vector3(0.0, 0.24, 0.0), Vector3(1.72, 0.18, 3.24), mat_planks)
 	_add_solid_cyl(_dock_raft, Vector3(0.0, 1.65, 0.0), 0.06, 2.75, mat_dark)
 	var sail := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -1088,6 +1097,8 @@ func compute_build_snap(piece_id: String, aim_point: Vector3, yaw_deg: float) ->
 
 func validate_build_placement(piece_id: String, pos: Vector3, yaw_deg: float, diver_pos: Vector3, ignore_uid: String = "") -> Dictionary:
 	# Buildable coastal area on island
+	if piece_id in ["chest", "large_chest"] and not ExpeditionWorld.in_home_waters(pos):
+		return {"ok": false, "reason": ExpeditionWorld.HOME_CHEST_REASON}
 	var seabed := get_terrain_height(pos.x, pos.z)
 	if piece_id == "fish_trap":
 		if seabed < -7.0 or seabed > -0.28 or pos.y > -0.18:
@@ -1345,3 +1356,31 @@ func _build_terrain_patch(bounds: Rect2) -> void:
 	terrain.material_override = load("res://assets/materials/mat_terrain.tres")
 	add_child(terrain)
 	terrain.create_trimesh_collision()
+
+
+func _build_marine_snow() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_marine_snow = CPUParticles3D.new()
+	_marine_snow.amount = 54
+	_marine_snow.lifetime = 4.5
+	_marine_snow.preprocess = 1.3
+	_marine_snow.local_coords = false
+	_marine_snow.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_marine_snow.emission_box_extents = Vector3(5.5, 3.5, 5.5)
+	_marine_snow.gravity = Vector3(0.025, -0.08, 0.015)
+	_marine_snow.scale_amount_min = 0.35
+	_marine_snow.scale_amount_max = 1.0
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.026, 0.026)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	material.albedo_color = Color(0.62, 0.82, 0.81, 0.32)
+	quad.material = material
+	_marine_snow.mesh = quad
+	_marine_snow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_marine_snow.emitting = false
+	_marine_snow.visible = false
+	add_child(_marine_snow)

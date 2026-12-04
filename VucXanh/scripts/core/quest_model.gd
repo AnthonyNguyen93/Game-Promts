@@ -51,13 +51,13 @@ func compute_objective(
 		return {"id": "freeplay", "text": "Trạm tín hiệu đã hoạt động. Tiếp tục khám phá và xây dựng.", "done": true}
 	if has_core:
 		stage_id = "repair_tower"
-		return {"id": "repair_tower", "text": "Mang Lõi tín hiệu về trạm trên đồi phía Tây [E].", "done": false}
+		return {"id": "repair_tower", "text": "Mang Lõi tín hiệu về trạm trên đồi phía Tây [E].", "target": "Trạm tín hiệu", "destination": Vector2(GameConfig.SIGNAL_TOWER_POS.x, GameConfig.SIGNAL_TOWER_POS.z), "done": false}
 	if wreck_hatch_cut:
 		stage_id = "claim_core"
-		return {"id": "claim_core", "text": "Bơi vào khoang tàu đắm thu hồi Lõi tín hiệu [E].", "done": false}
+		return {"id": "claim_core", "text": "Bơi vào khoang tàu đắm thu hồi Lõi tín hiệu [E].", "target": "Tàu đắm ven bờ", "destination": Vector2(GameConfig.HERO_WRECK_POS.x, GameConfig.HERO_WRECK_POS.z), "done": false}
 	if has_cutter:
 		stage_id = "cut_wreck_hatch"
-		return {"id": "cut_wreck_hatch", "text": "Qua vòm đá, dùng Máy cắt [5] mở khoang tàu.", "done": false}
+		return {"id": "cut_wreck_hatch", "text": "Qua vòm đá, dùng Máy cắt [5] mở khoang tàu.", "target": "Tàu đắm ven bờ", "destination": Vector2(GameConfig.HERO_WRECK_POS.x, GameConfig.HERO_WRECK_POS.z), "done": false}
 	if has_module:
 		if not has_workbench or not has_air_pump:
 			stage_id = "build_workshop"
@@ -78,7 +78,7 @@ func compute_objective(
 			camp_hint += "\nDừa [3/4] · Suối Tây Bắc [E]"
 		return {"id": stage_id, "text": camp_hint, "done": false}
 	stage_id = "salvage_rescue_boat"
-	return {"id": stage_id, "text": "Từ cầu tàu, lặn tới xuồng cứu hộ (~4 m). Lấy mô-đun cắt, đồng và cao su.", "done": false}
+	return {"id": stage_id, "text": "Từ cầu tàu, lặn tới xuồng cứu hộ (~4 m). Lấy mô-đun cắt, đồng và cao su.", "target": "Xuồng cứu hộ", "destination": Vector2(GameConfig.RESCUE_BOAT_POS.x, GameConfig.RESCUE_BOAT_POS.z), "done": false}
 
 
 func _build_step(piece_id: String, bag: InventoryContainer, chest: InventoryContainer) -> String:

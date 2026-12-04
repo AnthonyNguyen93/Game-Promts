@@ -3,7 +3,7 @@ extends Control
 
 signal close_requested
 
-const TITLES := {"bag": "Túi đồ", "chest": "Rương", "campfire": "Bếp lửa", "workbench": "Bàn chế tạo", "research": "Nghiên cứu", "raft": "Khoang bè", "recovery": "Túi thu hồi"}
+const TITLES := {"bag": "Túi đồ", "chest": "Rương", "campfire": "Bếp lửa", "workbench": "Bàn chế tạo", "research": "Nghiên cứu", "raft": "Khoang bè", "recovery": "Túi thu hồi", "journal": "Nhật ký"}
 const BENEFITS := {
 	"cook_fish": "Nấu cá tươi thành bữa ăn dùng cho chuyến lặn.",
 	"boil_coconut": "Lọc dừa thành nước sạch để mang theo.",
@@ -19,6 +19,7 @@ var _active_tab: String = "bag"
 var _selected_slot := -1
 var _selected_chest := false
 var _selected_recipe := ""
+var _selected_document := ""
 var _tabs: Dictionary = {}
 var _weight: Label
 var _list: VBoxContainer
@@ -39,7 +40,15 @@ func bind_diver(diver: FirstPersonDiver) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if visible and (event.is_action_pressed("pause_game") or event.is_action_pressed("toggle_bag")):
+	if not visible:
+		return
+	if event.is_action_pressed("toggle_journal"):
+		get_viewport().set_input_as_handled()
+		if _active_tab == "journal":
+			close_panel()
+		else:
+			_select_tab("journal")
+	elif event.is_action_pressed("pause_game") or event.is_action_pressed("toggle_bag"):
 		get_viewport().set_input_as_handled()
 		close_panel()
 
@@ -77,7 +86,9 @@ func refresh() -> void:
 	_station_tip.text = "Chỉ xem · %s" % _diver.station_reason(_active_tab) if _station_tip.visible else ""
 	_clear(_list)
 	_clear(_detail)
-	if _active_tab in ["bag", "chest", "raft", "recovery"]:
+	if _active_tab == "journal":
+		_show_journal()
+	elif _active_tab in ["bag", "chest", "raft", "recovery"]:
 		_show_items(_diver.bag, false)
 		if _active_tab == "bag":
 			_list.add_child(DiveTheme.label("Chế tạo trong túi", 14, DiveTheme.MIST))
@@ -104,6 +115,7 @@ func _select_tab(tab: String) -> void:
 	_active_tab = tab
 	_selected_slot = -1
 	_selected_recipe = ""
+	_selected_document = ""
 	_feedback.text = ""
 	refresh()
 
@@ -146,10 +158,17 @@ func _show_item_detail() -> void:
 	_detail.add_child(DiveTheme.label("%.2f kg mỗi món · %d món" % [item["weight_kg"], entry["qty"]], 14, DiveTheme.MIST))
 	var hunger := float(item.get("hunger", 0.0))
 	var thirst := float(item.get("thirst", 0.0))
-	if hunger > 0.0 or thirst > 0.0:
-		_detail.add_child(_wrapped("Hồi %.0f điểm đói và %.0f điểm khát." % [hunger, thirst]))
+	var health := float(item.get("health", 0.0))
+	var buff := float(item.get("stamina_buff", 0.0))
+	if maxf(maxf(hunger, thirst), maxf(health, buff)) > 0.0:
+		if hunger > 0.0 or thirst > 0.0:
+			_detail.add_child(_wrapped("Hồi %.0f điểm đói và %.0f điểm khát." % [hunger, thirst]))
+		if health > 0.0:
+			_detail.add_child(_wrapped("Hồi %.0f máu · Dùng nhanh [H]." % health))
+		if buff > 0.0:
+			_detail.add_child(_wrapped("Giảm 15%% tiêu hao thể lực trong %.0f giây." % buff))
 		if not _selected_chest and _diver.near_station(_active_tab):
-			_action("Ăn / uống một món", func(): _show_result(_diver.use_bag_slot(_selected_slot), "Đã dùng một món."))
+			_action("Dùng một món", func(): _show_result(_diver.use_bag_slot(_selected_slot), "Đã dùng một món."))
 	elif item.get("quest_protected", false):
 		_detail.add_child(_wrapped("Vật phẩm nhiệm vụ. Xem mục tiêu trên HUD để biết bước tiếp theo."))
 	elif entry["item_id"] == "raw_fish":
@@ -169,7 +188,7 @@ func _show_item_detail() -> void:
 func _show_recipes() -> void:
 	for id: String in GameConfig.RECIPES:
 		var recipe: Dictionary = GameConfig.RECIPES[id]
-		if recipe["station"] != _active_tab:
+		if recipe["station"] != _active_tab and recipe.get("alternate_station") != _active_tab:
 			continue
 		var button := _button("Cấp %d · %s" % [recipe.get("tier", 2), recipe["name"]], id == _selected_recipe)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -192,7 +211,7 @@ func _show_recipe_detail() -> void:
 	_detail.add_child(DiveTheme.label(recipe["name"], 22))
 	_add_preview(DiveTheme.icon(recipe["icon"]))
 	_detail.add_child(_wrapped(String(recipe.get("benefit", BENEFITS.get(_selected_recipe, "")))))
-	var reason := _diver.recipe_lock_reason(recipe)
+	var reason := _diver.recipe_lock_reason(recipe, _active_tab)
 	if not reason.is_empty():
 		_detail.add_child(_wrapped(reason))
 	var nearby_storage := _diver.crafting_storage(_active_tab)
@@ -207,7 +226,7 @@ func _show_recipe_detail() -> void:
 		_detail.add_child(DiveTheme.label(label, 15, DiveTheme.SEA if enough else DiveTheme.CORAL))
 	var owned: bool = recipe["kind"] == "gear" and _diver.unlocked_gear.has(recipe.get("gear_id", ""))
 	var button := _action("Đã sở hữu" if owned else "Chế tạo", func():
-		_show_result(_diver.craft_recipe(_selected_recipe), "Đã chế tạo %s." % recipe["name"]))
+		_show_result(_diver.craft_recipe(_selected_recipe, _active_tab), "Đã chế tạo %s." % recipe["name"]))
 	button.disabled = owned or not ready or not reason.is_empty() or not _diver.near_station(_active_tab)
 
 
@@ -285,7 +304,7 @@ func _build_ui() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	column.add_child(tabs)
-	for id: String in ["bag", "chest", "campfire", "workbench", "research", "raft"]:
+	for id: String in ["bag", "chest", "campfire", "workbench", "research", "raft", "journal"]:
 		var button := _button(TITLES[id])
 		button.pressed.connect(func(): _select_tab(id))
 		tabs.add_child(button)
@@ -320,3 +339,42 @@ func _build_ui() -> void:
 	_feedback = _wrapped("")
 	_feedback.custom_minimum_size.y = 22
 	column.add_child(_feedback)
+
+
+const JOURNAL_DOCUMENTS := {
+	"coastal_wreck_chart": ["Hải đồ thuyền trưởng", "Ngọn đèn ở Vịnh Trú Ẩn từng dẫn tàu qua đầm phá. Từ cầu tàu, lái về đông bắc để tìm bãi xác thuyền và nhật ký đoàn khảo sát. Đảo Đá Nam ở hướng nam giữ bản vẽ của đài quan trắc. Đóng bè tại Bàn chế tạo để chở thiết bị và lương thực giữa các đảo."],
+	"survey_journal": ["Nhật ký Đảo Đông Bắc", "Chúng tôi thấy tàu hàng nằm đông nam Rạn Ngoài, ở độ sâu xấp xỉ 33 m. Cửa khoang phía nam bị hàn chặt. Lấy sắt từ thùng xác thuyền trên đảo, đồng và thạch anh ở rạn để nâng cấp Máy cắt nhiệt. Đầu bắc có chốt thoát mở từ bên trong."],
+	"observatory_blueprint": ["Bản vẽ Đài quan trắc", "Ba chi tiết còn đọc được là chân vịt lặn nhanh, bình khí lớn và balo mở rộng. Có thể chế cả ba tại Bàn chế tạo. Nạp đầy bình ở Trạm bơm khí tay trước khi đi xa và mang theo đèn lặn."],
+	"pressure_blueprint": ["Bản vẽ chịu áp suất", "Dùng Linh kiện tàu, Pin kín nước và Cao su ở Bàn nghiên cứu để ghép bộ đồ chịu áp suất. Mặc bộ đồ trước khi xuống dưới 42 m. Đặt phao [G] ở cửa hang và xem lại đường về bằng bản đồ [M]."],
+	"cave_survey_note": ["Ghi chép cuối cùng", "Lõi tín hiệu nằm trên bệ cuối nhánh phải. Nhánh trái vẫn còn quặng và tinh thể. Bọt khí ở giao lộ chỉ đủ giúp một đoạn ngắn. Nếu tìm được lõi, hãy mang nó lên mặt nước và trở về trạm phía tây đảo chính."],
+}
+
+
+func _show_journal() -> void:
+	var charts := _diver.world_ref.expedition.charts
+	_journal_button("", "Mục tiêu và điều khiển")
+	for id: String in JOURNAL_DOCUMENTS:
+		if charts.has(id):
+			_journal_button(id, JOURNAL_DOCUMENTS[id][0])
+	if charts.is_empty():
+		_list.add_child(_wrapped("Tài liệu thu được khi khám phá sẽ xuất hiện ở đây."))
+	if _selected_document.is_empty():
+		_detail.add_child(DiveTheme.label("Mục tiêu hiện tại", 20))
+		_detail.add_child(_wrapped(String(_diver.get_hud_state()["objective_text"])))
+		_detail.add_child(DiveTheme.label("Điều khiển", 18))
+		_detail.add_child(_wrapped("WASD di chuyển · Shift chạy/bơi nhanh · Space nổi lên · C/Ctrl lặn xuống."))
+		_detail.add_child(_wrapped("[E] tương tác · [5] cầm máy cắt, giữ [E] hoặc chuột trái để cắt · [F] đèn · [Q] mồi cá · [H] sơ cứu."))
+		_detail.add_child(_wrapped("[Tab] túi · [B] xây · [M] bản đồ · [G] phao · [K] kho bè · [N] ngủ · [F5] lưu."))
+	else:
+		var document: Array = JOURNAL_DOCUMENTS[_selected_document]
+		_detail.add_child(DiveTheme.label(document[0], 20))
+		_detail.add_child(_wrapped(document[1]))
+
+
+func _journal_button(id: String, label: String) -> void:
+	var button := _button(label, id == _selected_document)
+	button.pressed.connect(func():
+		_selected_document = id
+		refresh()
+	)
+	_list.add_child(button)

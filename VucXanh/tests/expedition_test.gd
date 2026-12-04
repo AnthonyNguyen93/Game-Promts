@@ -59,7 +59,10 @@ func _run() -> void:
 	diver.chest.add_item("driftwood", 6)
 	diver.chest.add_item("plant_fiber", 6)
 	diver.chest.add_item("rubber", 6)
-	_check(diver.craft_recipe("craft_raft")["ok"] and exp.raft_unlocked, "Workbench launches a sail raft")
+	_check(not diver.craft_recipe("craft_raft")["ok"], "Sail raft needs the captain’s chart in a new campaign")
+	exp.charts[ExpeditionWorld.COASTAL_CHART] = true
+	diver.collected_pickup_uids[ExpeditionWorld.COASTAL_SUPPLIES] = true
+	_check(diver.craft_recipe("craft_raft")["ok"] and exp.raft_unlocked, "Workbench launches a sail raft after chart recovery")
 	diver.global_position = world._dock_raft.position
 	var raft_marker := world._dock_raft.get_node("sail_raft") as ExpeditionMarker
 	_check(diver._interact_expedition(raft_marker) and exp.piloting, "Boarding attaches the player to the raft")
@@ -95,7 +98,12 @@ func _run() -> void:
 	var hatch := exp.thermal_hatch
 	_aim(diver, hatch.to_global(Vector3(0, -1.35, 2.25)), hatch.global_position)
 	await physics_frame
-	_check(diver.try_interact_targeted() and hatch.is_cut, "Thermal cutter opens the actual freighter collision gate")
+	diver.select_cutter_tool()
+	diver._update_look_ray()
+	for i in 140:
+		diver._step_cutting(1.0 / 60.0, true)
+	_check(hatch.is_cut, "Holding the thermal cutter opens the actual freighter collision gate")
+	diver._step_cutting(0.02, false)
 	var blueprint := exp.get_node("pressure_blueprint") as ExpeditionMarker
 	_aim(diver, blueprint.position + Vector3(0.0, -0.9, 1.7), blueprint.position)
 	await physics_frame
@@ -165,14 +173,22 @@ func _run() -> void:
 	_check(diver.try_interact_targeted() and diver.bag.count_item("signal_core") == 1, "Cave core is reachable with collision enabled")
 
 	diver._respawn_at_beach()
-	_check(diver.bag.count_item("signal_core") == 1 and diver.unlocked_gear.has("deep_suit") and exp.caches.size() == 1, "Death retains the signal core and crafted gear and floats other items")
+	_check(diver.bag.count_item("signal_core") == 0 and diver.unlocked_gear.has("deep_suit") and exp.caches.size() == 2,
+		"Offshore death retains gear but leaves the signal core in a separate recovery marker")
 
 	var data := diver.serialize_all()
 	_check(SaveManager.save_state(data), "Expanded campaign is accepted by the version 2 save writer")
 	diver.deserialize_all(SaveManager.load_state())
 	_check(exp.thermal_hatch.is_cut and exp.return_hatch.is_cut and exp.buoys.size() == 1 and exp.cargo.count_item("iron_scrap") == 1 and exp.deposits["home_palm_0"].health == 0,
 		"Expanded state restores hatch flags, buoys, cargo and harvest health")
-	_check(exp.caches.size() == 1 and (exp.caches[0].get_meta("storage") as InventoryContainer).count_item("nav_buoy") == 1, "Floating recovery bag contents restore exactly")
+	_check(exp.caches.size() == 2 and (exp.caches[0].get_meta("storage") as InventoryContainer).count_item("nav_buoy") == 1, "Floating recovery bag contents restore exactly")
+	var core_cache := diver._pending_core_cache()
+	_check(core_cache != null and core_cache.position.y > 0.0 and diver.get_hud_state()["objective_target_name"] == "Phao Lõi tín hiệu",
+		"Priority core cache survives saves and is the next destination")
+	if core_cache:
+		diver.global_position = core_cache.global_position + Vector3(0.0, -0.8, 1.8)
+		diver.recovery_cache = core_cache
+		_check(diver.transfer_storage("recovery", true, 0, 1)["ok"], "Returning to the cache recovers the unique core")
 	var tower := world.signal_tower
 	_aim(diver, tower.position + Vector3(0, 0.3, 3), tower.position + Vector3.UP * 1.15)
 	await physics_frame

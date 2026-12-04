@@ -3,6 +3,10 @@ extends Node3D
 
 const DOCK := Vector3(9.0, 0.22, 5.5)
 const REEF_VENT := Vector3(96.0, -20.2, 28.0)
+const COASTAL_CHART := "coastal_wreck_chart"
+const COASTAL_SUPPLIES := "coastal_wreck_supplies"
+const SUPPLIES := {"iron_scrap": 3, "rubber": 2, "battery": 1}
+const HOME_CHEST_REASON := "Rương kho chính chỉ đặt tại Vịnh Trú Ẩn · Dùng Khoang bè [K] khi đi đảo xa."
 const MAP_CELL := 15.0
 const SITE_NAMES := {
 	"home": "Vịnh Trú Ẩn", "survey": "Đảo Đông Bắc", "observatory": "Đảo Đá Nam",
@@ -26,10 +30,19 @@ var thermal_hatch: LockedHatch
 var return_hatch: LockedHatch
 var clock := 190.0
 var _raft_marker: ExpeditionMarker
+var _coastal_markers: Array[ExpeditionMarker] = []
 var _predator: ExpeditionMarker
 var _predator_home := Vector3(99.0, -17.1, 24.0)
+enum PredatorState { PATROL, WARN, CHASE, RETREAT }
+
+var _predator_state := PredatorState.PATROL
 var _predator_hold := 0.0
-var _predator_call := 0.0
+var _warn_left := 0.0
+var _predator_material: StandardMaterial3D
+var _bait: MeshInstance3D
+var _bait_left := 0.0
+var cave_vent: Vector3
+var _cave_vent_wait := 0.0
 var _vent_wait := 0.0
 var _raft_speed := 0.0
 var _wreck := Node3D.new()
@@ -61,6 +74,9 @@ func _ready() -> void:
 	_build_freighter()
 	_build_caves()
 	_build_reef()
+	_build_outer_fish()
+	_build_coastal_wreck_markers()
+	_prop_marker("pier_mooring_post", "[E] Kéo Bè buồm về bến", Vector3(10.7, 1.36, 1.10), Color("#9E734F"), Vector3(0.22, 0.72, 0.24))
 	_raft_marker = _marker(world._dock_raft, "sail_raft", "[E] Lái bè · [K] Khoang hàng", Vector3(0.0, 0.90, 0.0), Vector3(2.1, 0.85, 3.0))
 	reset()
 
@@ -177,6 +193,27 @@ func _build_caves() -> void:
 				Vector3(4.45, 7.3, 2.45), basalt)
 		if i in [2, 3, 4, 5, 6]:
 			world._add_solid_box(self, "CaveSpine", Vector3(x, top - 3.05, 45.0), Vector3(4.42, 7.3, 2.0), basalt)
+	var crystal_mat := _paint(Color("#58CFC0"), true)
+	for i in 9:
+		var x := 158.5 + 3.45 * i
+		var z := 45.0 + (-6.1 if i % 2 == 0 else 6.0)
+		var base := Vector3(x, world.get_terrain_height(x, z) + 0.58, z)
+		for cluster_index in 3:
+			var crystal := MeshInstance3D.new()
+			var shape := CylinderMesh.new()
+			shape.top_radius = 0.02
+			shape.bottom_radius = 0.12 + 0.035 * cluster_index
+			shape.height = 0.45 + 0.23 * cluster_index
+			shape.radial_segments = 5
+			crystal.mesh = shape
+			crystal.position = base + Vector3(0.2 * cluster_index, 0.11 * cluster_index, 0.20 * sin(cluster_index))
+			crystal.rotation.z = 0.28 * (cluster_index - 1)
+			crystal.material_override = crystal_mat
+			add_child(crystal)
+	cave_vent = _ground(Vector2(165.8, 47.7)) + Vector3.UP * 1.05
+	_build_vent_bubbles(cave_vent, 8, 1.70)
+	var left_note := _ground(Vector2(186.5, 41.0)) + Vector3.UP * 0.48
+	_prop_marker("cave_survey_note", "[E] Đọc ghi chép cuối cùng", left_note, Color("#B79DE4"), Vector3(0.47, 0.30, 0.42))
 	var end_floor := world.get_terrain_height(186.0, 49.0)
 	world._add_solid_box(self, "CorePedestal", Vector3(186.0, end_floor + 0.29, 49.0), Vector3(1.4, 0.6, 1.4), basalt)
 
@@ -197,7 +234,8 @@ func _build_reef() -> void:
 	body.mesh = predator_mesh
 	body.rotation.z = PI / 2.0
 	body.scale = Vector3(0.55, 1.2, 0.72)
-	body.material_override = _paint(Color("#406677"))
+	_predator_material = _paint(Color("#406677"))
+	body.material_override = _predator_material
 	_predator.add_child(body)
 	for offset in [Vector3(-0.65, 0, 0), Vector3(0.03, 0.23, 0)]:
 		var fin := MeshInstance3D.new()
@@ -227,16 +265,31 @@ func _build_reef() -> void:
 			strand.material_override = node.material_override
 			node.add_child(strand)
 		world._jellies.append({"node": node, "base_y": node.position.y, "phase": float(i)})
-	for i in 13:
+	_build_vent_bubbles(REEF_VENT, 13, 3.4)
+
+
+func _build_vent_bubbles(center: Vector3, count: int, travel: float) -> void:
+	for i in count:
 		var bubble := MeshInstance3D.new()
 		var shape := SphereMesh.new()
 		shape.radius = 0.05 + (i % 4) * 0.025
 		shape.height = shape.radius * 2.0
 		bubble.mesh = shape
 		bubble.material_override = _paint(Color("#82D9D3"), true)
-		bubble.position = REEF_VENT + Vector3(cos(i) * 0.3, -float(i) * 0.27, sin(i) * 0.29)
+		bubble.position = center + Vector3(cos(i) * 0.3, -float(i) * travel / count, sin(i) * 0.29)
 		add_child(bubble)
-		world._bubbles.append({"node": bubble, "speed": 0.54, "phase": float(i), "ox": bubble.position.x, "oy": REEF_VENT.y - 3.4, "top": REEF_VENT.y + 3.4})
+		world._bubbles.append({"node": bubble, "speed": 0.54, "phase": float(i), "ox": bubble.position.x, "oy": center.y - travel, "top": center.y + travel})
+
+
+func _build_outer_fish() -> void:
+	for school in [Vector3(91.5, -14.6, 37.0), Vector3(42.0, -4.8, 158.0)]:
+		for index in 5:
+			var swimmer := ReefFish.new()
+			var at: Vector3 = school + Vector3(index * 0.62, sin(index) * 0.40, cos(index) * 1.10)
+			at.y = maxf(at.y, _raft_depth(at) + 0.72)
+			swimmer.configure(at, 0.72 + index * 0.07, index * 1.40)
+			add_child(swimmer)
+			world.fish.append(swimmer)
 
 
 func spawn_loot(parent: Node3D, items: Array[PickupItem]) -> void:
@@ -247,6 +300,7 @@ func spawn_loot(parent: Node3D, items: Array[PickupItem]) -> void:
 		["survey_fruit", "coconut", 2, _ground(Vector2(106, -61))],
 		["survey_rocks", "stone", 3, _ground(Vector2(117, -64))],
 		["observatory_water", "clean_water", 2, _ground(Vector2(24, 142))],
+		["cave_left_crystal", "deep_crystal", 1, _ground(Vector2(184.2, 40.8))],
 		["reef_rubber", "rubber", 2, _ground(Vector2(91, 29))],
 		["outer_reef_rubber", "rubber", 3, _ground(Vector2(102, 32))],
 		["shallow_recon_rubber", "rubber", 2, _ground(Vector2(47.9, 3.6))],
@@ -307,6 +361,16 @@ func reset() -> void:
 	explored.clear()
 	reveal(Vector3(-15.4, 0.0, 3.2))
 	clock = 190.0
+	_vent_wait = 0.0
+	_cave_vent_wait = 0.0
+	_predator_hold = 0.0
+	_warn_left = 0.0
+	_set_predator_state(PredatorState.PATROL)
+	_predator.position = _predator_home
+	_bait_left = 0.0
+	if is_instance_valid(_bait):
+		_bait.queue_free()
+		_bait = null
 	piloting = false
 	_raft_speed = 0.0
 	world._dock_raft.position = DOCK
@@ -330,30 +394,79 @@ func set_raft(enabled: bool) -> void:
 func sail(delta: float, input: Vector2, diver: FirstPersonDiver) -> void:
 	var raft := world._dock_raft
 	var yaw := raft.rotation.y - input.x * delta * 1.4
-	raft.rotation = Vector3.ZERO
 	var speed_target := (-input.y * 9.7) if input.y < 0.0 else (-input.y * 3.4)
 	_raft_speed = move_toward(_raft_speed, speed_target, 5.0 * delta)
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
-	var next := raft.position + forward * _raft_speed * delta
+	var displacement := forward * _raft_speed * delta
 	var edge := GameConfig.WORLD_EDGE - 3.0
-	next.x = clampf(next.x, -edge, edge)
-	next.z = clampf(next.z, -edge, edge)
-	var ahead := next + forward * signf(_raft_speed) * 0.68
-	if world.get_terrain_height(ahead.x, ahead.z) < -0.30:
+	var next := (raft.position + displacement).clamp(Vector3(-edge, DOCK.y, -edge), Vector3(edge, DOCK.y, edge))
+	var bow := forward * (1.70 if _raft_speed >= 0.0 else -1.70)
+	var beam := forward.cross(Vector3.UP) * 0.83
+	var old_yaw := raft.rotation.y
+	if _raft_has_clearance(next, bow, beam):
 		raft.position = next
+		raft.rotation = Vector3(0.0, yaw, 0.0)
 	else:
-		_raft_speed = 0.0
-	raft.rotation.y = yaw
-	diver.global_position = raft.to_global(Vector3(0.0, 0.34, 0.80))
+		var at := next + bow
+		var gradient := Vector3(_raft_depth(at + Vector3.RIGHT) - _raft_depth(at - Vector3.RIGHT), 0.0,
+			_raft_depth(at + Vector3.BACK) - _raft_depth(at - Vector3.BACK))
+		if gradient.length_squared() > 0.0001:
+			var tangent_shift := displacement.slide(gradient.normalized()) * 0.67
+			var slide := (raft.position + tangent_shift).clamp(Vector3(-edge, DOCK.y, -edge), Vector3(edge, DOCK.y, edge))
+			if _raft_has_clearance(slide, bow, beam, _raft_max_height(raft.position, bow, beam)):
+				raft.position = slide
+		# At the shore, allow turning the hull to point back out to water.
+		if _raft_max_height(raft.position, bow, beam) <= _raft_max_height(raft.position, bow.rotated(Vector3.UP, old_yaw - yaw), beam.rotated(Vector3.UP, old_yaw - yaw)) + 0.02:
+			raft.rotation = Vector3(0.0, yaw, 0.0)
+		_raft_speed *= 0.45
+	diver.global_position = raft.to_global(Vector3(0.0, 0.38, 0.80))
 	diver.velocity = Vector3.ZERO
+
+
+func _raft_depth(at: Vector3) -> float:
+	return world.get_terrain_height(at.x, at.z)
+
+
+func _raft_max_height(center: Vector3, bow: Vector3, beam: Vector3) -> float:
+	return maxf(_raft_depth(center + bow), maxf(_raft_depth(center + bow - beam), _raft_depth(center + bow + beam)))
+
+
+func _raft_has_clearance(center: Vector3, bow: Vector3, beam: Vector3, previous_height: float = -0.30) -> bool:
+	return _raft_max_height(center, bow, beam) <= maxf(-0.30, previous_height - 0.005)
 
 
 func leave_raft(diver: FirstPersonDiver) -> void:
 	piloting = false
 	_raft_speed = 0.0
-	var at := world._dock_raft.to_global(Vector3(1.30, 0.0, 0.65))
-	at.y = maxf(-0.15, world.get_terrain_height(at.x, at.z) + 0.12)
-	diver.global_position = at
+	diver.global_position = world._dock_raft.to_global(Vector3(0.50, 0.36, 0.64))
+	diver.velocity = Vector3.ZERO
+
+
+func can_recall_raft() -> bool:
+	var offset := world._dock_raft.position - DOCK
+	return raft_unlocked and Vector2(offset.x, offset.z).length() > 18.0
+
+
+func recall_raft() -> bool:
+	if not can_recall_raft():
+		return false
+	# Saves from before the cargo restriction may contain a quest core in the raft.
+	var cores := cargo.count_item("signal_core")
+	if cores > 0:
+		var recovery := InventoryContainer.new(GameConfig.BAG_SLOT_COUNT, 9999.0, true)
+		recovery.add_item("signal_core", cores)
+		cargo.remove_item("signal_core", cores)
+		drop_cache(world._dock_raft.position, recovery, true)
+	piloting = false
+	_raft_speed = 0.0
+	world._dock_raft.position = DOCK
+	world._dock_raft.rotation_degrees = Vector3(0.0, -56.0, 0.0)
+	return true
+
+
+static func in_home_waters(at: Vector3) -> bool:
+	var center: Vector2 = SITES["home"]
+	return Vector2(at.x, at.z).distance_squared_to(center) <= GameConfig.HOME_WATERS_RADIUS * GameConfig.HOME_WATERS_RADIUS
 
 
 func reveal(at: Vector3) -> void:
@@ -380,34 +493,87 @@ func step(delta: float, diver: FirstPersonDiver) -> void:
 			_vent_wait = 25.0
 			diver.status_toast.emit("Rạn Ngoài · Bọt khí nạp thêm 27 giây bình O2.")
 			diver.sound_cue.emit("surface")
+	_cave_vent_wait = maxf(0.0, _cave_vent_wait - delta)
+	if diver.is_submerged and _cave_vent_wait <= 0.0 and eye.distance_to(cave_vent) < 1.6:
+		if diver.survival.receive_vent_air(18.0):
+			_cave_vent_wait = 34.0
+			diver.status_toast.emit("Bọt khí khẩn cấp trong hang · Nạp thêm tối đa 18 giây O2.")
+			diver.sound_cue.emit("surface")
 	_update_predator(delta, diver, eye)
 
 
 func _update_predator(delta: float, diver: FirstPersonDiver, eye: Vector3) -> void:
 	_predator_hold = maxf(0.0, _predator_hold - delta)
-	_predator_call = maxf(0.0, _predator_call - delta)
+	_bait_left = maxf(0.0, _bait_left - delta)
+	if _bait_left <= 0.0 and is_instance_valid(_bait):
+		_bait.queue_free()
+		_bait = null
 	var patrol := _predator_home + Vector3(cos(clock * 0.43) * 7.8, sin(clock * 0.35) * 1.3, sin(clock * 0.43) * 4.4)
+	if is_instance_valid(_bait) and _bait.position.distance_to(_predator_home) < 23.0 and _predator_hold <= 0.0 and _predator_has_sight(_bait.position):
+		_set_predator_state(PredatorState.RETREAT)
+		_move_predator(_bait.position, 3.6 * delta)
+		return
+
 	var gap := eye.distance_to(_predator.position)
-	var chase := diver.is_submerged and gap < (14.0 if diver.torch_lit else 5.2) and eye.distance_to(_predator_home) < 22.0 and _predator_hold <= 0.0
-	if chase:
-		var query := PhysicsRayQueryParameters3D.create(_predator.position, eye, 1)
-		chase = get_world_3d().direct_space_state.intersect_ray(query).is_empty()
-	var target := eye if chase else patrol
+	var detect := _predator_hold <= 0.0 and diver.is_submerged and eye.distance_to(_predator_home) < 22.0
+	detect = detect and gap < (14.0 if diver.torch_lit else 5.2) and _predator_has_sight(eye)
+	if not detect:
+		if _predator_state == PredatorState.CHASE:
+			_predator_hold = maxf(_predator_hold, 1.7)
+		_set_predator_state(PredatorState.RETREAT if _predator_hold > 0.0 else PredatorState.PATROL)
+		_move_predator(patrol, 2.0 * delta)
+		return
+
+	if _predator_state in [PredatorState.PATROL, PredatorState.RETREAT]:
+		_set_predator_state(PredatorState.WARN)
+		_warn_left = 1.1
+		diver.sound_cue.emit("predator")
+		diver.status_toast.emit("Cá săn mồi sắp lao tới · Núp, tắt đèn [F] hoặc thả mồi [Q].")
+	if _predator_state == PredatorState.WARN:
+		_move_predator(eye, 0.0)
+		_warn_left -= delta
+		if _warn_left <= 0.0:
+			_set_predator_state(PredatorState.CHASE)
+		return
+	_move_predator(eye, 4.3 * delta)
+	if gap < 0.95:
+		_predator_hold = 2.3
+		_set_predator_state(PredatorState.RETREAT)
+		diver.apply_predator_bite(eye - _predator.position)
+
+
+func _predator_has_sight(at: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(_predator.position, at, 1)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func _move_predator(target: Vector3, distance: float) -> void:
 	var toward := target - _predator.position
 	if toward.length_squared() > 0.0001:
 		_predator.rotation.y = atan2(-toward.z, toward.x)
-		_predator.position = _predator.position.move_toward(target, (4.3 if chase else 2.0) * delta)
-	if chase and _predator_call <= 0.0:
-		_predator_call = 5.0
-		diver.sound_cue.emit("predator")
-		diver.status_toast.emit("Cá săn mồi · Núp sau đá hoặc tắt đèn [F].")
-	if chase and gap < 0.95:
-		_predator_hold = 2.3
-		diver.apply_predator_bite(eye - _predator.position)
+		_predator.position = _predator.position.move_toward(target, distance)
+
+
+func _set_predator_state(state: int) -> void:
+	_predator_state = state
+	if _predator_material:
+		_predator_material.albedo_color = Color("#BD694E") if state in [PredatorState.WARN, PredatorState.CHASE] else Color("#406677")
+
+
+func drop_bait(at: Vector3) -> void:
+	if is_instance_valid(_bait):
+		_bait.queue_free()
+	_bait = MeshInstance3D.new()
+	_bait.mesh = GouacheMeshes.reef_fish()
+	_bait.scale = Vector3.ONE * 0.7
+	_bait.position = Vector3(at.x, minf(-0.35, maxf(_raft_depth(at) + 0.20, at.y)), at.z)
+	add_child(_bait)
+	_bait_left = 10.0
 
 
 func repel_predator(away: Vector3) -> void:
 	_predator_hold = 8.0
+	_set_predator_state(PredatorState.RETREAT)
 	_predator.position += away.normalized() * 3.2
 
 
@@ -417,11 +583,33 @@ func deploy_buoy(at: Vector3) -> void:
 	buoy.add_to_group("expedition_buoys")
 
 
-func drop_cache(at: Vector3, items: InventoryContainer) -> void:
-	var location := Vector3(at.x, 0.23, at.z) if at.y < 0.0 else at
-	var cache := _prop_marker("recovery", "[E] Lấy lại túi đồ trôi", location, Color("#E4A874"), Vector3(0.62, 0.46, 0.52))
+func drop_cache(at: Vector3, items: InventoryContainer, priority: bool = false) -> void:
+	var location := Vector3(at.x, maxf(0.32, world.get_terrain_height(at.x, at.z) + 0.27), at.z) if priority else (Vector3(at.x, 0.23, at.z) if at.y < 0.0 else at)
+	var prompt := "[E] Thu hồi Lõi tín hiệu" if priority else "[E] Lấy lại túi đồ trôi"
+	var tint := Color("#F3E078") if priority else Color("#E4A874")
+	var cache := _prop_marker("recovery", prompt, location, tint, Vector3(0.62, 0.46, 0.52))
 	cache.set_meta("storage", items)
+	cache.set_meta("priority", priority)
 	caches.append(cache)
+	if priority:
+		reveal(location)
+
+
+func _build_coastal_wreck_markers() -> void:
+	var wreck := world._wreck
+	_coastal_markers.append(_prop_marker(COASTAL_SUPPLIES, "[E] Thu hồi hộp vật tư",
+		wreck.to_global(Vector3(-1.25, 0.56, -0.65)), Color("#D79A61"), Vector3(0.56, 0.39, 0.46)))
+	_coastal_markers.append(_prop_marker(COASTAL_CHART, "[E] Đọc hải đồ thuyền trưởng",
+		wreck.to_global(Vector3(0.20, 0.71, -1.0)), Color("#86DECC"), Vector3(0.50, 0.27, 0.42)))
+	set_coastal_markers(false, false)
+
+
+func set_coastal_markers(enabled: bool, supplies_taken: bool) -> void:
+	for marker in _coastal_markers:
+		marker.visible = enabled
+		marker.collision_layer = 8 if enabled else 0
+		if marker.marker_id == COASTAL_SUPPLIES:
+			marker.prompt = "Hộp vật tư đã thu hồi" if supplies_taken else "[E] Thu hồi hộp vật tư"
 
 
 func save_state() -> Dictionary:
@@ -435,7 +623,7 @@ func save_state() -> Dictionary:
 	for cache in caches:
 		var contents := cache.get_meta("storage") as InventoryContainer
 		if not contents.is_empty_all():
-			bags.append({"at": _pack(cache.position), "items": contents.to_array()})
+			bags.append({"at": _pack(cache.position), "items": contents.to_array(), "priority": cache.get_meta("priority", false)})
 	var nodes := {}
 	for id: String in deposits:
 		var node := deposits[id] as HarvestNode
@@ -457,7 +645,7 @@ func load_state(state: Dictionary, has_raft: bool) -> void:
 	for entry in state.get("caches", []):
 		var box := InventoryContainer.new(GameConfig.BAG_SLOT_COUNT, 9999.0, true)
 		box.from_array(entry["items"])
-		drop_cache(_unpack(entry["at"]), box)
+		drop_cache(_unpack(entry["at"]), box, bool(entry.get("priority", false)))
 	for id in state.get("nodes", {}):
 		if deposits.has(id):
 			var node := deposits[id] as HarvestNode

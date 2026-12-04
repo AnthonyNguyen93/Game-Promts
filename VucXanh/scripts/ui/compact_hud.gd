@@ -33,6 +33,7 @@ var _objective_panel: PanelContainer
 var _objective_label: Label
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
+var _cut_bar: ProgressBar
 
 var _build_panel: PanelContainer
 var _build_status_label: Label
@@ -52,6 +53,9 @@ var _thirst_bar: ProgressBar
 var _hunger_label: Label
 var _hunger_bar: ProgressBar
 var _weight_label: Label
+var _stamina_row: HBoxContainer
+var _stamina_bar: ProgressBar
+var _well_fed_label: Label
 
 var _hotbar_root: HBoxContainer
 var _slot_panels: Array[PanelContainer] = []
@@ -65,6 +69,7 @@ var _toast_label: Label
 var _toast_timer: float = 0.0
 
 var _pause_backdrop: ColorRect
+var _pause_context: Label
 var _title_backdrop: ColorRect
 var _continue_btn: Button
 var _victory_backdrop: ColorRect
@@ -165,6 +170,13 @@ func set_pause_visible(vis: bool) -> void:
 		_pause_backdrop.visible = false
 		return
 	_pause_backdrop.visible = vis
+	if not vis:
+		_pause_context.hide()
+
+
+func show_pause_context(message: String) -> void:
+	_pause_context.text = message
+	_pause_context.show()
 
 
 func show_victory_screen() -> void:
@@ -210,6 +222,9 @@ func apply_state(st: Dictionary) -> void:
 		vp.y - sp_size.y + (49.0 + bob_y * 0.65) * sc + sway.y * 0.55 * sc + drop_y
 	)
 	var strike := float(st.get("strike", 0.0))
+	if st.get("cut_active", false):
+		var cutting_time := float(st.get("cut_fraction", 0.0)) * LockedHatch.CUT_SECONDS
+		pos += Vector2(sin(cutting_time * 68.0), cos(cutting_time * 51.0)) * 2.0 * sc
 	pos += Vector2(-84.0, 47.0) * strike * sc
 	_vm_sprite.position = pos
 	_vm_sprite.size = sp_size
@@ -247,15 +262,23 @@ func apply_state(st: Dictionary) -> void:
 	var objective := String(st.get("objective_text", ""))
 	var offset: Vector2 = st.get("objective_offset", Vector2.ZERO)
 	var distance := offset.length()
-	if distance >= 2.0:
+	var target_name := String(st.get("objective_target_name", ""))
+	if not target_name.is_empty() and distance >= 2.0:
 		var bearing := fposmod(rad_to_deg(atan2(offset.x, -offset.y)), 360.0)
-		objective += "\nXuồng: %s %03d° · %d m" % [_cardinal_vi(bearing), posmod(roundi(bearing), 360), roundi(distance)]
+		objective += "\n%s · %s %03d° · %d m" % [target_name, _cardinal_vi(bearing), posmod(roundi(bearing), 360), roundi(distance)]
 	_objective_label.text = objective
 
 	# 3. Look-at interaction prompt beside crosshair
 	var prompt := String(st.get("prompt_text", ""))
 	_prompt_panel.visible = not prompt.is_empty() and not bool(st.get("build_active", false))
+	var cut_fraction := float(st.get("cut_fraction", 0.0))
+	_cut_bar.visible = _prompt_panel.visible and cut_fraction > 0.0
+	_cut_bar.value = cut_fraction
 	if _prompt_panel.visible:
+		if st.get("cut_active", false):
+			prompt = "Đang cắt cửa khoang… %d%%" % floori(cut_fraction * 100.0)
+		elif cut_fraction > 0.0:
+			prompt = "Giữ để cắt tiếp · %d%%" % floori(cut_fraction * 100.0)
 		_prompt_label.text = prompt
 
 	# 4. Build Mode Bar along top-center (zero overlap with centered hand or crosshair!)
@@ -263,7 +286,7 @@ func apply_state(st: Dictionary) -> void:
 	_build_panel.visible = b_active
 	_look_hint.visible = not b_active and bool(st.get("look_fallback", false))
 	if st.get("piloting", false):
-		_prompt_label.text = "[W/S] Tiến/lùi · [A/D] Lái · [K] Hàng · [E] Xuống bè"
+		_prompt_label.text = "[W/S] Tiến/lùi · [A/D] Lái · [K] Hàng · [E] Rời tay lái"
 		_prompt_panel.visible = true
 	_objective_panel.visible = not b_active and not _objective_label.text.is_empty()
 	if b_active:
@@ -291,7 +314,7 @@ func apply_state(st: Dictionary) -> void:
 	var tank := float(st.get("tank_seconds", 0.0))
 	var max_tank := maxf(1.0, float(st.get("max_tank_seconds", GameConfig.TANK_AIR_BASE_SECONDS)))
 	var depth := float(st.get("depth_m", 0.0))
-	var time_at_depth := o2 / SurvivalModel.air_use_per_second_at_depth(depth)
+	var time_at_depth := o2 / (SurvivalModel.air_use_per_second_at_depth(depth) * maxf(0.1, float(st.get("air_multiplier", 1.0))))
 	var air_amount := o2 if submerged else tank
 	var air_capacity := max_o2 if submerged else max_tank
 	var air_name := "O2" if submerged else "Bình"
@@ -315,6 +338,14 @@ func apply_state(st: Dictionary) -> void:
 	_thirst_bar.value = th
 	_hunger_label.text = "Đói %d%%" % roundi(hu)
 	_hunger_bar.value = hu
+	var stamina := float(st.get("stamina_pct", 100.0))
+	_stamina_bar.value = stamina
+	_stamina_row.visible = stamina < 98.0
+	var fed := bool(st.get("well_fed", false))
+	var buff := float(st.get("stamina_buff_seconds", 0.0))
+	_well_fed_label.visible = fed or buff > 0.0
+	var buff_text := "Sức bền cá hun khói · %d s" % ceili(buff) if buff > 0.0 else ""
+	_well_fed_label.text = "Đủ sức · %s" % buff_text if fed and buff > 0.0 else ("Đủ sức" if fed else buff_text)
 	_weight_label.text = "Túi %.1f/%.1f kg" % [float(st.get("bag_weight", 0.0)), float(st.get("bag_max_weight", 20.0))]
 	_hp_label.modulate.a = 1.0 if hp < 65.0 else 0.78
 	_thirst_label.modulate.a = 1.0 if th < 35.0 else 0.78
@@ -549,7 +580,13 @@ func _build_compact_hud() -> void:
 	_prompt_label = _make_label("[E]", 14, Color("#F8F2E4"), true)
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_prompt_panel.add_child(_prompt_label)
+	var prompt_content := VBoxContainer.new()
+	prompt_content.add_theme_constant_override("separation", 3)
+	_prompt_panel.add_child(prompt_content)
+	prompt_content.add_child(_prompt_label)
+	_cut_bar = _make_bar(Color("#F4AA60"), 1.0, 5)
+	_cut_bar.hide()
+	prompt_content.add_child(_cut_bar)
 
 	# Bottom-Left Compact Vitals Card
 	_vitals_panel = _make_panel(Color("#102C3A"), Color(0.24, 0.68, 0.66, 0.60), 0.82)
@@ -611,6 +648,18 @@ func _build_compact_hud() -> void:
 			_hunger_label = lbl
 			_hunger_bar = bar
 
+	_stamina_row = HBoxContainer.new()
+	_stamina_row.add_theme_constant_override("separation", 6)
+	_stamina_row.add_child(_make_label("Thể lực", 12, Color("#A9DB9E"), false))
+	_stamina_bar = _make_bar(Color("#92D291"), 100.0, 4)
+	_stamina_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stamina_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_stamina_row.add_child(_stamina_bar)
+	_stamina_row.hide()
+	vcol.add_child(_stamina_row)
+	_well_fed_label = _make_label("Đủ sức", 11, Color("#A9DB9E"), false)
+	_well_fed_label.hide()
+	vcol.add_child(_well_fed_label)
 	_weight_label = _make_label("Túi 0.0/20.0 kg", 11, Color("#E9DBC0"), false)
 	vcol.add_child(_weight_label)
 
@@ -704,7 +753,7 @@ func _build_pause_overlay(root: Control) -> void:
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pause_backdrop.add_child(cc)
 	var card := _make_panel(Color("#102C3A"), Color("#46B2AA"), 0.95)
-	card.custom_minimum_size = Vector2(310, 0)
+	card.custom_minimum_size = Vector2(400, 0)
 	cc.add_child(card)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 9)
@@ -712,6 +761,11 @@ func _build_pause_overlay(root: Control) -> void:
 	var title := _make_label("TẠM DỪNG — VỰC XANH", 16, Color("#F8F2E4"), true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
+	_pause_context = DiveTheme.label("", 15, DiveTheme.MIST)
+	_pause_context.custom_minimum_size.x = 350.0
+	_pause_context.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pause_context.hide()
+	col.add_child(_pause_context)
 	for bdef in [
 		["Tiếp tục", func(): resume_requested.emit()],
 		["Lưu tiến trình [F5]", func(): save_requested.emit()],
@@ -721,6 +775,43 @@ func _build_pause_overlay(root: Control) -> void:
 		var b := DiveTheme.button(bdef[0], bdef[0] == "Tiếp tục")
 		b.pressed.connect(bdef[1])
 		col.add_child(b)
+	col.add_child(DiveTheme.label("Cài đặt", 16, DiveTheme.SEA))
+	_add_setting_slider(col, "Âm lượng", 0.0, 100.0, AudioServer.get_bus_volume_linear(0) * 100.0,
+		func(value: float): AudioServer.set_bus_volume_linear(0, value / 100.0))
+	_add_setting_slider(col, "Độ nhạy chuột", 25.0, 250.0, 100.0,
+		func(value: float):
+			if _diver:
+				_diver.mouse_sensitivity = 0.0022 * value / 100.0)
+	var bob := CheckButton.new()
+	bob.text = "Lắc camera khi di chuyển"
+	bob.button_pressed = true
+	bob.add_theme_font_override("font", _font_reg)
+	bob.toggled.connect(func(enabled: bool):
+		if _diver:
+			_diver.vm_bob_enabled = enabled)
+	col.add_child(bob)
+
+
+func _add_setting_slider(parent: VBoxContainer, label: String, minimum: float, maximum: float, value: float, apply: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var title := DiveTheme.label(label)
+	title.custom_minimum_size.x = 130.0
+	row.add_child(title)
+	var slider := HSlider.new()
+	slider.min_value = minimum
+	slider.max_value = maximum
+	slider.value = value
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(slider)
+	var number := DiveTheme.label("%d%%" % roundi(value), 14, DiveTheme.MIST)
+	number.custom_minimum_size.x = 50.0
+	row.add_child(number)
+	slider.value_changed.connect(func(setting: float):
+		number.text = "%d%%" % roundi(setting)
+		apply.call(setting))
+	parent.add_child(row)
 
 
 func _build_title_overlay(root: Control) -> void:

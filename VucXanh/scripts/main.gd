@@ -56,6 +56,7 @@ func start_new_game() -> void:
 	world.clear_placed_pieces()
 	world.legacy_route = false
 	world.expedition.reset()
+	world.expedition.set_coastal_markers(true, false)
 	world.spawn_default_world_items()
 	if world.wreck_hatch != null:
 		world.wreck_hatch.set_cut_open(false)
@@ -66,10 +67,15 @@ func start_new_game() -> void:
 	diver.quest = QuestModel.new()
 	diver.unlocked_gear.clear()
 	diver.collected_pickup_uids.clear()
+	diver.custom_respawn_uid = ""
+	diver.recovery_cache = null
+	diver.fast_active = false
+	diver.reset_cutting()
 	diver.global_transform = world.get_spawn_transform()
 	diver.velocity = Vector3.ZERO
 	diver.pitch = 0.0
 	diver.head_pivot.rotation.x = 0.0
+	diver.sync_dive_state()
 	diver.select_empty_hand()
 	hud.show_toast("[E] Tương tác   ·   [Tab] Túi đồ   ·   [B] Xây dựng", 4.0)
 	_on_diver_state_changed(diver.get_hud_state())
@@ -83,13 +89,19 @@ func continue_saved_game() -> void:
 		hud.show_toast(String(res.get("message", "Không thể đọc file lưu hiện có.")), 6.0)
 		return
 	var data: Dictionary = res.get("data", {})
-	diver.set_paused(false)
+	diver.set_paused(true)
 	hud.hide_title_screen()
 	diver.deserialize_all(data)
 	diver.autosave_enabled = true
+	var off_shore := world.expedition.piloting and not ExpeditionWorld.in_home_waters(diver.global_position)
+	var pause_on_load := diver.is_submerged or off_shore
+	if pause_on_load:
+		var description := "Đã tải ở %.1f m dưới nước." % diver.survival.depth_meters if diver.is_submerged else "Đã tải trên bè ngoài khơi."
+		hud.show_pause_context("%s Còn %.0f giây O2 dự trữ. Chọn Tiếp tục khi sẵn sàng." % [description, diver.survival.get_total_o2_seconds()])
+	diver.set_paused(pause_on_load)
 	if bool(res.get("used_backup", false)):
 		hud.show_toast(String(res.get("message", "Đã khôi phục từ bản sao lưu (.bak).")), 5.5)
-	else:
+	elif not pause_on_load:
 		hud.show_toast("Đã nạp tiến trình đã lưu.", 3.5)
 
 

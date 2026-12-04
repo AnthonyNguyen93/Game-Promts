@@ -95,11 +95,15 @@ func _draw_chart() -> void:
 			_chart.draw_rect(Rect2(position, tile), Color(0.77, 0.92, 0.87, 0.14), false, 1.0)
 	for id: String in ExpeditionWorld.SITES:
 		var at: Vector2 = ExpeditionWorld.SITES[id]
-		if not exp.explored.has(ExpeditionWorld.cell_at(at)):
+		var visited := exp.explored.has(ExpeditionWorld.cell_at(at))
+		var sighted := id in ["survey", "observatory"] and exp.charts.has(ExpeditionWorld.COASTAL_CHART)
+		if not visited and not sighted:
 			continue
 		var pixel := _pixel(at)
-		_chart.draw_circle(pixel, 3.5, DiveTheme.SHELL)
-		_chart.draw_string(font, pixel + Vector2(7, 5), ExpeditionWorld.SITE_NAMES[id], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, DiveTheme.SHELL)
+		var color := DiveTheme.SHELL if visited else DiveTheme.MIST
+		var text := String(ExpeditionWorld.SITE_NAMES[id]) if visited else "≈ " + String(ExpeditionWorld.SITE_NAMES[id])
+		_chart.draw_circle(pixel, 3.5, color)
+		_chart.draw_string(font, pixel + Vector2(7, 5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, color)
 	for i in exp.buoys.size():
 		var at := exp.buoys[i]
 		var pixel := _pixel(Vector2(at.x, at.z))
@@ -107,7 +111,12 @@ func _draw_chart() -> void:
 		_chart.draw_string(font, pixel + Vector2(5, -5), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#F8B873"))
 	for cache in exp.caches:
 		if not (cache.get_meta("storage") as InventoryContainer).is_empty_all():
-			_chart.draw_circle(_pixel(Vector2(cache.position.x, cache.position.z)), 4.5, Color("#EFA0A9"))
+			var pixel := _pixel(Vector2(cache.position.x, cache.position.z))
+			if cache.get_meta("priority", false):
+				_chart.draw_circle(pixel, 6.0, Color("#F3E078"))
+				_chart.draw_string(font, pixel + Vector2(9.0, -6.0), "Lõi tín hiệu", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#F3E078"))
+			else:
+				_chart.draw_circle(pixel, 4.5, Color("#EFA0A9"))
 	if exp.raft_unlocked:
 		var boat_at := world._dock_raft.position
 		_chart.draw_circle(_pixel(Vector2(boat_at.x, boat_at.z)), 3.8, Color("#E6DC95"))

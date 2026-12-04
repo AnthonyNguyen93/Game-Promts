@@ -139,7 +139,7 @@ static func _is_valid_save_dict(val: Variant) -> bool:
 	var survival = d.get("survival")
 	if not (survival is Dictionary) or not (d.get("unlocked_gear", {}) is Dictionary):
 		return false
-	for key in ["health", "hunger", "thirst", "tank_air_seconds", "max_tank_air_seconds", "breath_hold_seconds", "max_depth_meters", "simulation_time_seconds"]:
+	for key in ["health", "hunger", "thirst", "tank_air_seconds", "max_tank_air_seconds", "breath_hold_seconds", "max_depth_meters", "simulation_time_seconds", "stamina", "stamina_buff_seconds"]:
 		if not _is_number(survival.get(key, 0.0)) or float(survival.get(key, 0.0)) < 0.0:
 			return false
 	for key in ["yaw", "pitch", "equipped_slot"]:
@@ -148,6 +148,8 @@ static func _is_valid_save_dict(val: Variant) -> bool:
 	for key in ["torch_lit", "wreck_hatch_cut", "signal_repaired", "expedition_enabled"]:
 		if not (d.get(key, false) is bool):
 			return false
+	if not (survival.get("sprint_exhausted", false) is bool) or not (d.get("custom_respawn_uid", "") is String):
+		return false
 	var pieces = d.get("placed_pieces", [])
 	var collected = d.get("collected_uids", [])
 	if not (pieces is Array and collected is Array):
@@ -193,7 +195,7 @@ static func _is_expedition(value: Variant) -> bool:
 		if not _is_position(point):
 			return false
 	for cache in data.get("caches", []):
-		if not cache is Dictionary or not _is_position(cache.get("at")) or not _is_inventory(cache.get("items"), GameConfig.BAG_SLOT_COUNT):
+		if not cache is Dictionary or not _is_position(cache.get("at")) or not _is_inventory(cache.get("items"), GameConfig.BAG_SLOT_COUNT) or not cache.get("priority", false) is bool:
 			return false
 	return true
 

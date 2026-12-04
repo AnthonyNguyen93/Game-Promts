@@ -1,3 +1,19 @@
+# Cloud · Thể lực, an toàn chuyến lặn và hải đồ ven bờ (2026-12-04)
+
+- Mã Quần Đảo trong workspace được lưu thành commit mốc `9336ea6` trước khi sửa. Chỉ sửa `VucXanh/` và bàn giao này. Save v2 cũ vẫn đọc được. Ván cũ giữ tuyến lấy lõi ven bờ. Ván Quần Đảo đã có bè có thể tiếp tục tuyến đang chơi.
+- HUD hiện đúng tên đích đến. Ván mới phải mở khoang ven bờ, lấy hộp vật tư và đọc hải đồ trước khi đóng bè. [J] đọc lại tài liệu, hướng dẫn và mục tiêu. Menu Esc có âm lượng, độ nhạy chuột và công tắc lắc camera.
+- Shift hao thể lực khi thực sự di chuyển, bơi nhanh tốn 1,3 lần khí và kết hợp đúng với đai ổn định. Đói/khát xuống theo tốc độ mới. Thêm trạng thái Đủ sức, gel sơ cứu [H], cá hun khói, võng nghỉ và đèn lồng hải đăng.
+- Chết xa đảo chính để lại Lõi tín hiệu trong phao thu hồi ưu tiên. Cọc neo kéo bè và hàng về bến, còn lõi từng cất vào kho bè bằng bản cũ được để lại trên phao để tránh dịch chuyển. Bè kiểm tra ba điểm trước khi tiến, có sàn đứng khi rời tay lái. Rương kho chính giới hạn ở Vịnh Trú Ẩn. Tải dưới nước hoặc khi đang lái bè ngoài khơi tự mở Tạm dừng.
+- Cửa khoang cần giữ cắt 2,2 giây. Cá săn mồi báo 1,1 giây trước khi lao, có thể dụ bằng cá tươi [Q]. Thêm hai đàn cá ngoài khơi, bọt khí khẩn cấp và phần thưởng nhánh trái, tinh thể dẫn đường trong hang, hạt nước lơ lửng và âm thanh van điều áp.
+- Godot 4.7.2 import thành công. Chạy script theo mẫu `godot --headless --path VucXanh --script res://tests/<suite>.gd` với XDG và save riêng. Kết quả headless 202/202 (route 13, collision 22, full 34, save 24, playtest 14, expedition 45, balance 50).
+- Suite có cửa sổ đạt 17/17 ở 1280 × 720 trên Xvfb và Mesa llvmpipe. Chạy `godot --path VucXanh --display-driver x11 --rendering-method gl_compatibility --audio-driver Dummy --script res://tests/windowed_verify_test.gd -- --software-renderer` với XDG riêng. Tổng hai chế độ là 219/219.
+- Lệnh xuất thành công trong Cloud là `taskset -c 0,1 node VucXanh/tools/export-web.mjs VucXanh/build/web-balance-20261204` với export templates 4.7.2. Lượt xuất đầu dừng ở bước import font với SIGABRT. Gói kiểm tra là `VucXanh/build/vuc-xanh-quan-dao-20261204-web-audit.zip`. Giữ đường dẫn iframe audit khi triển khai.
+- Bản phát hành GitHub Pages được đóng gói trên `gh-pages` commit `eca5900dd0cd90d8783fff27231dbadaa49a684b`. GitHub Actions báo triển khai thành công. Đã đối chiếu `index.html`, `index.pck`, `index.wasm-gzip.bin` và trang audit với đầu ra Cloud. [Chơi bản công khai](https://anthonynguyen93.github.io/Game-Promts/).
+- Chromium dùng save bố trí trước. Bản Web cục bộ hiện màn tạm dừng khi tải dưới nước, giữ 100 giây khí, mở Nhật ký bằng J và hiện thanh cắt. Nhấn E rồi nhả vẫn giữ cửa khóa. Trên GitHub Pages, giữ E mở cửa ven bờ và F5 ghi đúng cờ mở cửa, với 0 lỗi console trong lượt hoàn tất. Ảnh và log ở `VucXanh/build/web-check-balance-20261204/`.
+- Còn cần đo cân bằng một phiên chơi thật dài 1–2 giờ, nhất là lượng khí khi quay về, mức tiêu hao thể lực và nhịp chuẩn bị giữa các đảo.
+
+---
+
 # Cloud · Phát hành bản Quần Đảo qua GitHub Pages (2026-12-03)
 
 - Repo đã được chủ tài khoản chuyển sang public. GitHub Pages triển khai bản Web Quần Đảo từ thư mục gốc của nhánh `gh-pages`, commit `02cc3e1663dfd3a350c6f02c3359213de4831743`. Nhánh này chỉ chứa các tệp tĩnh từ ZIP audit và `.nojekyll`.

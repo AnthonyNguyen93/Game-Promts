@@ -45,7 +45,7 @@ func _run() -> void:
 		w.spawn_placed_piece(piece_id, camp_pos, 0.0)
 		camp_pos.x -= 3.0
 	h.apply_state(d.get_hud_state())
-	_check("Xuồng: Đông" in h._objective_label.text and "đồng và cao su" in h._objective_label.text,
+	_check("Xuồng cứu hộ · Đông" in h._objective_label.text and "đồng và cao su" in h._objective_label.text,
 		"After building the camp the HUD shows the boat bearing and salvage to collect")
 	w.clear_placed_pieces()
 	await _step_physics(1)

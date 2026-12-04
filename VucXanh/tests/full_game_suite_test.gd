@@ -232,7 +232,10 @@ func _run() -> void:
 	d2.select_cutter_tool()
 	await _step(2)
 	d2._update_look_ray()
-	_check(d2.try_interact_targeted() and w2.wreck_hatch.is_cut, "Dive Cutter cuts open HeroShipwreck cargo hatch")
+	Input.action_press("interact")
+	await _step(140)
+	Input.action_release("interact")
+	_check(w2.wreck_hatch.is_cut, "Dive Cutter cuts open HeroShipwreck cargo hatch")
 	await _step(3)
 
 	# Swim straight inside opened doorway -> post-change collision check passes!

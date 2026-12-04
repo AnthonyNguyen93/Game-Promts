@@ -14,6 +14,35 @@ var max_depth_meters: float = 0.0
 var simulation_time_seconds: float = 0.0
 var submerged: bool = false
 var low_water_guide_active: bool = false
+var stamina := GameConfig.MAX_STAMINA
+var sprint_exhausted := false
+var stamina_buff_seconds := 0.0
+
+
+func is_well_fed() -> bool:
+	return hunger >= GameConfig.WELL_FED_THRESHOLD and thirst >= GameConfig.WELL_FED_THRESHOLD
+
+
+func can_sprint() -> bool:
+	return stamina > 0.0 and not sprint_exhausted
+
+
+func step_stamina(dt: float, sprint_held: bool, fast_active: bool) -> void:
+	if fast_active:
+		var drain := GameConfig.SPRINT_STAMINA_PER_SEC
+		if stamina_buff_seconds > 0.0:
+			drain *= GameConfig.SMOKED_FISH_STAMINA_MULTIPLIER
+		stamina = maxf(0.0, stamina - drain * dt)
+		if stamina <= 0.0:
+			sprint_exhausted = true
+	elif not sprint_held:
+		var rate := GameConfig.STAMINA_REGEN_PER_SEC
+		if is_well_fed():
+			rate *= GameConfig.WELL_FED_STAMINA_MULTIPLIER
+		stamina = minf(GameConfig.MAX_STAMINA, stamina + rate * dt)
+		if stamina >= GameConfig.SPRINT_RECOVERY_THRESHOLD:
+			sprint_exhausted = false
+	stamina_buff_seconds = maxf(0.0, stamina_buff_seconds - dt)
 
 
 func get_total_o2_seconds() -> float:
@@ -24,7 +53,7 @@ func get_max_total_o2_seconds() -> float:
 	return max_tank_air_seconds + GameConfig.BREATH_HOLD_MAX_SECONDS
 
 
-func step(dt: float, p_submerged: bool, p_depth_m: float, bag_drink_count: int, air_multiplier: float = 1.0) -> void:
+func step(dt: float, p_submerged: bool, p_depth_m: float, bag_drink_count: int, air_multiplier: float = 1.0, on_land: bool = true) -> void:
 	if dt <= 0.0:
 		return
 	simulation_time_seconds += dt
@@ -57,8 +86,8 @@ func step(dt: float, p_submerged: bool, p_depth_m: float, bag_drink_count: int, 
 			health = maxf(0.0, health - 5.5 * dt)
 	else:
 		breath_hold_seconds = minf(GameConfig.BREATH_HOLD_MAX_SECONDS, breath_hold_seconds + GameConfig.BREATH_REFILL_RATE_MPS * dt)
-		if hunger > 35.0 and thirst > 35.0 and health < GameConfig.MAX_HEALTH:
-			health = minf(GameConfig.MAX_HEALTH, health + 1.2 * dt)
+		if on_land and is_well_fed():
+			health = minf(GameConfig.MAX_HEALTH, health + GameConfig.WELL_FED_HP_PER_SEC * dt)
 
 	low_water_guide_active = (thirst < 32.0 and bag_drink_count == 0)
 
@@ -91,6 +120,9 @@ func set_tank_capacity(cap_s: float, newly_crafted: bool = false) -> void:
 func serialize() -> Dictionary:
 	return {
 		"health": health,
+		"stamina": stamina,
+		"sprint_exhausted": sprint_exhausted,
+		"stamina_buff_seconds": stamina_buff_seconds,
 		"hunger": hunger,
 		"thirst": thirst,
 		"tank_air_seconds": tank_air_seconds,
@@ -103,6 +135,9 @@ func serialize() -> Dictionary:
 
 func deserialize(d: Dictionary) -> void:
 	health = float(d.get("health", GameConfig.MAX_HEALTH))
+	stamina = clampf(float(d.get("stamina", GameConfig.MAX_STAMINA)), 0.0, GameConfig.MAX_STAMINA)
+	sprint_exhausted = stamina <= 0.0 or (stamina < GameConfig.SPRINT_RECOVERY_THRESHOLD and bool(d.get("sprint_exhausted", false)))
+	stamina_buff_seconds = clampf(float(d.get("stamina_buff_seconds", 0.0)), 0.0, GameConfig.SMOKED_FISH_BUFF_SECONDS)
 	hunger = float(d.get("hunger", 88.0))
 	thirst = float(d.get("thirst", 84.0))
 	max_tank_air_seconds = float(d.get("max_tank_air_seconds", GameConfig.TANK_AIR_BASE_SECONDS))

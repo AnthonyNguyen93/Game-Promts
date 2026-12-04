@@ -62,9 +62,11 @@ func get_prompt_text() -> String:
 		"large_chest":
 			return "[E] Mở Kho đồ lớn  ·  [V] Dời  [X] Tháo"
 		"research":
-			return "[E] Xem bản vẽ tại Bàn nghiên cứu"
+			return "[E] Xem bản vẽ tại Bàn nghiên cứu · [V] Dời  [X] Tháo"
 		"fish_trap":
-			return "[E] Kiểm tra bẫy cá (%d/3)" % water_stored
+			return "[E] Kiểm tra bẫy cá (%d/3) · [V] Dời  [X] Tháo" % water_stored
+		"hammock":
+			return "[E] / [N] Nghỉ tại Võng · [V] Dời  [X] Tháo"
 		"campfire":
 			return "[E] Dùng Bếp lửa  ·  [V] Dời  [X] Tháo"
 		"workbench":
@@ -181,6 +183,23 @@ func _build_visual_and_collision() -> void:
 			for band in [-0.47, 0.47]:
 				_add_part(Vector3(band, 0.45, 0.44), Vector3(0.13, 0.76, 0.045), mat_barrel, false)
 			_add_part(Vector3(0, 0.67, 0.45), Vector3(0.19, 0.15, 0.07), mat_lantern, false)
+		"hammock":
+			for side in [-0.89, 0.89]:
+				_add_cyl(Vector3(side, 0.66, 0.0), 0.06, 1.32, mat_dark, true)
+				_add_part(Vector3(side * 0.84, 0.93, 0.0), Vector3(0.40, 0.054, 0.48), mat_canvas, false, 0.0)
+			_add_part(Vector3(0.0, 0.76, 0.0), Vector3(1.48, 0.14, 0.61), mat_canvas, true, 0.0, true)
+		"beacon_lantern":
+			_add_cyl(Vector3(0.0, 0.98, 0.0), 0.085, 1.96, mat_dark, true)
+			_add_part(Vector3(0.0, 1.97, 0.0), Vector3(0.44, 0.11, 0.44), mat_dark, false)
+			_add_part(Vector3(0.0, 2.20, 0.0), Vector3(0.43, 0.36, 0.43), mat_lantern, true, 0.0, true)
+			_add_part(Vector3(0.0, 2.44, 0.0), Vector3(0.54, 0.13, 0.54), mat_warm, false)
+			var beacon := OmniLight3D.new()
+			beacon.name = "LanternLight"
+			beacon.position.y = 2.25
+			beacon.light_energy = 0.0
+			beacon.light_color = Color("#FFC078")
+			beacon.omni_range = 28.0
+			add_child(beacon)
 		"fish_trap":
 			_add_part(Vector3(0.0, 0.18, 0.0), Vector3(0.70, 0.31, 0.9), mat_dark, true, 0.0, true)
 			for k in 6:
@@ -283,3 +302,10 @@ func _add_cyl(pos: Vector3, radius: float, height: float, mat: Material, with_co
 		col.shape = cs
 		col.position = pos
 		add_child(col)
+
+
+
+func update_beacon(daylight: float) -> void:
+	var beacon := get_node_or_null("LanternLight") as OmniLight3D
+	if beacon:
+		beacon.light_energy = 1.95 * (1.0 - smoothstep(0.12, 0.52, daylight))
