@@ -8,9 +8,12 @@ signal save_requested
 signal new_game_requested
 signal continue_game_requested
 signal quit_requested
+signal danger_cue
 
 var _vm_layer: CanvasLayer
 var _vm_sprite: TextureRect
+var _vm_held_tool: TextureRect
+var _tool_texture_id := ""
 var _vm_beam: Control
 var _tex_empty: Texture2D
 var _tex_torch_off: Texture2D
@@ -18,7 +21,14 @@ var _tex_cutter: Texture2D
 var _tex_build: Texture2D
 
 var _hud_layer: CanvasLayer
+var _compass_panel: PanelContainer
 var _compass_label: Label
+var _waypoint_label: Label
+var _look_hint: PanelContainer
+var _danger_edge: ColorRect
+var _danger_level := 0.0
+var _danger_time := 0.0
+var _danger_sound_cooldown := 0.0
 var _objective_panel: PanelContainer
 var _objective_label: Label
 var _prompt_panel: PanelContainer
@@ -47,6 +57,7 @@ var _hotbar_root: HBoxContainer
 var _slot_panels: Array[PanelContainer] = []
 var _slot_badges: Array[Label] = []
 
+var _notices: VBoxContainer
 var _alert_panel: PanelContainer
 var _alert_label: Label
 var _toast_panel: PanelContainer
@@ -58,6 +69,7 @@ var _title_backdrop: ColorRect
 var _continue_btn: Button
 var _victory_backdrop: ColorRect
 var craft_panel: InventoryCraftPanel
+var map_panel: ExpeditionMap
 
 var _font_reg: Font
 var _font_bold: Font
@@ -85,11 +97,15 @@ func _ready() -> void:
 		if _diver != null:
 			_diver.set_modal_open(false)
 	)
+	map_panel = ExpeditionMap.new()
+	_hud_layer.add_child(map_panel)
+	map_panel.close_requested.connect(func(): _diver.set_modal_open(false))
 
 
 func bind_diver(d: FirstPersonDiver) -> void:
 	_diver = d
 	craft_panel.bind_diver(d)
+	map_panel.diver = d
 
 
 func _process(delta: float) -> void:
@@ -97,14 +113,33 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_panel != null:
 			_toast_panel.visible = false
+	var warning_active := _danger_level > 0.0 and _diver != null and not (_diver.is_paused or _diver.is_modal_open)
+	_danger_edge.visible = warning_active
+	if warning_active:
+		_danger_time += delta
+		_danger_edge.modulate.a = _danger_level * (0.12 + 0.12 * (0.5 + 0.5 * sin(_danger_time * TAU * 0.85)))
+		_danger_sound_cooldown -= delta
+		if _danger_sound_cooldown <= 0.0:
+			_danger_sound_cooldown = 6.0
+			danger_cue.emit()
+	else:
+		_danger_sound_cooldown = 0.0
+
+
+func _position_notices() -> void:
+	var top := _compass_panel.get_rect().end.y + 6.0
+	if _build_panel.visible:
+		top = maxf(top, _build_panel.get_rect().end.y + 8.0)
+	_notices.position.y = top
 
 
 func show_toast(msg: String, duration: float = 3.2) -> void:
 	if msg.is_empty():
 		return
 	_toast_label.text = msg
-	_toast_panel.visible = not _alert_panel.visible
+	_toast_panel.visible = true
 	_toast_timer = duration
+	_position_notices()
 
 
 func show_title_screen(has_save: bool) -> void:
@@ -140,7 +175,10 @@ func show_victory_screen() -> void:
 
 func open_modal(tab_id: String) -> void:
 	if tab_id.is_empty():
+		map_panel.hide()
 		craft_panel.close_panel()
+	elif tab_id == "map":
+		map_panel.show_map()
 	else:
 		craft_panel.open_tab(tab_id)
 
@@ -171,13 +209,23 @@ func apply_state(st: Dictionary) -> void:
 		vp.x - sp_size.x + (24.0 + sway.x * 0.55) * sc,
 		vp.y - sp_size.y + (49.0 + bob_y * 0.65) * sc + sway.y * 0.55 * sc + drop_y
 	)
+	var strike := float(st.get("strike", 0.0))
+	pos += Vector2(-84.0, 47.0) * strike * sc
 	_vm_sprite.position = pos
 	_vm_sprite.size = sp_size
-	_vm_sprite.rotation = sway.x * 0.003
+	_vm_sprite.rotation = sway.x * 0.003 - strike * 0.36
+	var tool_id := String(st.get("tool_icon", ""))
+	if _tool_texture_id != tool_id:
+		_vm_held_tool.texture = DiveTheme.icon(tool_id) if not tool_id.is_empty() else null
+		_tool_texture_id = tool_id
+	_vm_held_tool.visible = not tool_id.is_empty()
+	_vm_held_tool.size = Vector2(184, 184) * sc
+	_vm_held_tool.position = pos + Vector2(14, 20) * sc
+	_vm_held_tool.rotation = _vm_sprite.rotation
 
 	var beam := _vm_beam as _CenterBeamScatter
 	if beam != null:
-		beam.active = (slot == 1 and lit)
+		beam.active = lit
 		beam.submerged = bool(st.get("submerged", false))
 		var lens := Vector2(0.14, 0.26) * sp_size
 		beam.lens_pos = pos + lens.rotated(_vm_sprite.rotation)
@@ -187,6 +235,15 @@ func apply_state(st: Dictionary) -> void:
 	# 2. Compass + single-line Vietnamese Objective
 	var yaw := float(st.get("yaw_deg", 0.0))
 	_compass_label.text = "·   │   %s   %03d°   │   ·" % [_cardinal_vi(yaw), posmod(roundi(yaw), 360)]
+	var markers: Array[String] = []
+	for marker: Dictionary in st.get("waypoints", []):
+		var offset: Vector2 = marker["offset"]
+		var bearing := fposmod(rad_to_deg(atan2(offset.x, -offset.y)), 360.0)
+		var turn := wrapf(bearing - yaw, -180.0, 180.0)
+		var arrow := "↑" if absf(turn) < 12.0 else ("←" if turn < 0.0 else "→")
+		markers.append("%s %s %d m" % [arrow, marker["name"], roundi(offset.length())])
+	_waypoint_label.text = "   ·   ".join(markers)
+	_waypoint_label.visible = not markers.is_empty()
 	var objective := String(st.get("objective_text", ""))
 	var offset: Vector2 = st.get("objective_offset", Vector2.ZERO)
 	var distance := offset.length()
@@ -204,6 +261,10 @@ func apply_state(st: Dictionary) -> void:
 	# 4. Build Mode Bar along top-center (zero overlap with centered hand or crosshair!)
 	var b_active := bool(st.get("build_active", false))
 	_build_panel.visible = b_active
+	_look_hint.visible = not b_active and bool(st.get("look_fallback", false))
+	if st.get("piloting", false):
+		_prompt_label.text = "[W/S] Tiến/lùi · [A/D] Lái · [K] Hàng · [E] Xuống bè"
+		_prompt_panel.visible = true
 	_objective_panel.visible = not b_active and not _objective_label.text.is_empty()
 	if b_active:
 		var sel_pid := String(st.get("build_piece_id", "foundation"))
@@ -211,6 +272,7 @@ func apply_state(st: Dictionary) -> void:
 			if i < GameConfig.BUILD_ORDER.size():
 				var pid := String(GameConfig.BUILD_ORDER[i])
 				_build_buttons[i].modulate = Color("#FFE39F") if pid == sel_pid else Color(0.84, 0.92, 0.94, 0.86)
+				_build_buttons[i].disabled = bool(st.get("is_relocating", false))
 		var spec: Dictionary = GameConfig.BUILD_PIECES.get(sel_pid, {})
 		var cost: Dictionary = spec.get("cost", {})
 		var c_parts: Array[String] = []
@@ -232,7 +294,7 @@ func apply_state(st: Dictionary) -> void:
 	var time_at_depth := o2 / SurvivalModel.air_use_per_second_at_depth(depth)
 	var air_amount := o2 if submerged else tank
 	var air_capacity := max_o2 if submerged else max_tank
-	var air_name := "O₂" if submerged else "Bình"
+	var air_name := "O2" if submerged else "Bình"
 	_o2_label.text = "%s %d%%" % [air_name, roundi(air_amount / air_capacity * 100.0)]
 	if submerged:
 		var oxygen_source := "Còn" if tank > 0.0 else "Nín thở"
@@ -262,32 +324,49 @@ func apply_state(st: Dictionary) -> void:
 	var low_w := bool(st.get("low_water_guide", false))
 	# Use a conservative ascent estimate to allow time to leave a wreck.
 	var time_to_surface := depth / 2.6 * 1.3
-	if submerged and time_at_depth <= maxf(22.0, time_to_surface + 12.0):
+	var critical_air := submerged and o2 / max_o2 < 0.25
+	var critical_vitals := hp <= 25.0 or th <= 15.0 or hu <= 15.0
+	_danger_level = 1.0 if critical_air or critical_vitals else 0.0
+	if bool(st.get("pressure_risk", false)):
+		_alert_panel.visible = true
+		_alert_label.text = "▲ ÁP SUẤT · Trồi lên trên 42 m. Cần Đồ chịu áp suất sâu."
+	elif submerged and (critical_air or time_at_depth <= maxf(22.0, time_to_surface + 12.0)):
 		_alert_panel.visible = true
 		_alert_label.text = "▲ KHÍ THẤP  ·  [Space] Bơi lên. Ra khỏi khoang trước khi trồi lên."
+	elif hp <= 25.0 or hu <= 15.0 or (th <= 15.0 and not low_w):
+		_alert_panel.visible = true
+		if hp <= 25.0:
+			_alert_label.text = "▲ Máu nguy cấp · Về nơi an toàn để hồi phục."
+		elif th <= 15.0:
+			_alert_label.text = "▲ Khát nguy cấp · Uống [4] hoặc tới suối."
+		else:
+			_alert_label.text = "▲ Đói nguy cấp · Ăn [3] hoặc nấu cá ở bếp."
 	elif low_w:
 		_alert_panel.visible = true
 		_alert_label.text = "▲ Khát nước & hết nước trong túi — Tìm Suối nước ngọt (Tây Bắc đảo) hoặc Dừa!"
-	elif not submerged and tank <= 22.0:
+	elif not submerged and tank < float(st.get("max_tank_seconds", 120.0)) * 0.30:
 		_alert_panel.visible = true
-		if bool(st.get("has_air_pump", false)):
-			_alert_label.text = "▲ Bình sắp cạn. Nạp tại trạm bơm [E] trước khi lặn."
-		else:
-			_alert_label.text = "▲ Bình sắp cạn. Trồi lên chỉ hồi hơi. Dựng trạm bơm [B] để nạp bình."
+		_alert_label.text = "▲ Trồi lên chỉ hồi hơi. Nạp đầy bình O2 tại Trạm bơm khí tay [B / E]."
 	else:
 		_alert_panel.visible = false
-	_toast_panel.visible = _toast_timer > 0.0 and not _alert_panel.visible
+	_toast_panel.visible = _toast_timer > 0.0
+	_position_notices()
 
 	# 6. Bottom-right compact 6-slot hotbar (plenty of gap from centered hand!)
 	var badges := [
 		"",
-		"Bật" if (slot == 1 and lit) else "",
+		"F / Click" if slot == 1 else "",
 		"x%d" % int(st.get("food_count", 0)),
 		"x%d" % int(st.get("drink_count", 0)),
 		"" if bool(st.get("has_cutter", false)) else "Khóa",
 		"Bật" if b_active else "",
 	]
-	for i in 6:
+	var tools: Dictionary = st.get("tool_gear", {})
+	for key: int in GameConfig.TOOL_SLOTS:
+		var available := tools.has(GameConfig.TOOL_SLOTS[key])
+		_slot_panels[key].visible = available
+		badges.append("")
+	for i in _slot_panels.size():
 		var is_sel := (slot == i) or (i == 5 and b_active)
 		var sb := _slot_panels[i].get_theme_stylebox("panel") as StyleBoxFlat
 		if sb != null:
@@ -317,7 +396,12 @@ func _build_centered_viewmodel() -> void:
 	_vm_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_vm_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_vm_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vm_held_tool = TextureRect.new()
+	_vm_held_tool.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_vm_held_tool.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_vm_held_tool.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vm_root.add_child(_vm_sprite)
+	vm_root.add_child(_vm_held_tool)
 
 
 func _build_compact_hud() -> void:
@@ -334,14 +418,32 @@ func _build_compact_hud() -> void:
 	var comp_p := _make_panel(Color("#102C3A"), Color(0.24, 0.68, 0.66, 0.60), 0.78)
 	comp_p.anchor_left = 0.5
 	comp_p.anchor_right = 0.5
-	comp_p.offset_left = -120
-	comp_p.offset_right = 120
+	_compass_panel = comp_p
+	comp_p.offset_left = -230
+	comp_p.offset_right = 230
 	comp_p.offset_top = 10
 	comp_p.offset_bottom = 38
 	root.add_child(comp_p)
 	_compass_label = _make_label("Đông 090°", 14, Color("#F5EFE2"), true)
 	_compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	comp_p.add_child(_compass_label)
+	var compass_rows := VBoxContainer.new()
+	comp_p.add_child(compass_rows)
+	compass_rows.add_child(_compass_label)
+	_waypoint_label = _make_label("", 13, Color("#9CE6D8"), true)
+	_waypoint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_waypoint_label.hide()
+	compass_rows.add_child(_waypoint_label)
+	_look_hint = _make_panel(Color("#102C3A"), Color(0.24, 0.68, 0.66, 0.52), 0.78)
+	_look_hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_look_hint.offset_left = -355
+	_look_hint.offset_right = -18
+	_look_hint.offset_top = 20
+	_look_hint.hide()
+	var help := _make_label("Nhìn: giữ chuột phải kéo hoặc dùng phím mũi tên", 12, Color("#F5EFE2"), true)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_look_hint.add_child(help)
+	root.add_child(_look_hint)
 
 	var obj_p := _make_panel(Color("#102C3A"), Color(0.24, 0.68, 0.66, 0.52), 0.72)
 	_objective_panel = obj_p
@@ -354,30 +456,27 @@ func _build_compact_hud() -> void:
 	_objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	obj_p.add_child(_objective_label)
 
-	# Alert & Toast neat banners beneath objective pill
+	# Layout by content height, so wrapped notices never cover the controls.
+	_notices = VBoxContainer.new()
+	_notices.anchor_left = 0.5
+	_notices.anchor_right = 0.5
+	_notices.offset_left = -290
+	_notices.offset_right = 290
+	_notices.offset_top = 44
+	_notices.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notices.add_theme_constant_override("separation", 6)
+	root.add_child(_notices)
 	_alert_panel = _make_panel(Color("#3D1E20"), Color("#E68B64"), 0.88)
-	_alert_panel.anchor_left = 0.5
-	_alert_panel.anchor_right = 0.5
-	_alert_panel.offset_left = -290
-	_alert_panel.offset_right = 290
-	_alert_panel.offset_top = 44
-	_alert_panel.offset_bottom = 78
-	_alert_panel.visible = false
-	root.add_child(_alert_panel)
+	_alert_panel.hide()
+	_notices.add_child(_alert_panel)
 	_alert_label = _make_label("", 14, Color("#F8F2E4"), true)
 	_alert_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_alert_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_alert_panel.add_child(_alert_label)
 
 	_toast_panel = _make_panel(Color("#153D4D"), Color("#E68B64"), 0.88)
-	_toast_panel.anchor_left = 0.5
-	_toast_panel.anchor_right = 0.5
-	_toast_panel.offset_left = -260
-	_toast_panel.offset_right = 260
-	_toast_panel.offset_top = 44
-	_toast_panel.offset_bottom = 78
-	_toast_panel.visible = false
-	root.add_child(_toast_panel)
+	_toast_panel.hide()
+	_notices.add_child(_toast_panel)
 	_toast_label = _make_label("", 14, Color("#F8F2E4"), true)
 	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -399,19 +498,26 @@ func _build_compact_hud() -> void:
 	_build_status_label = _make_label("Chọn mẫu công trình", 12, Color("#F8F2E4"), true)
 	_build_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bcol.add_child(_build_status_label)
-	var brow := HBoxContainer.new()
-	brow.alignment = BoxContainer.ALIGNMENT_CENTER
-	brow.add_theme_constant_override("separation", 4)
+	var brow := GridContainer.new()
+	brow.columns = 7
+	brow.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	brow.add_theme_constant_override("h_separation", 4)
+	brow.add_theme_constant_override("v_separation", 4)
 	bcol.add_child(brow)
 	for pid in GameConfig.BUILD_ORDER:
 		var btn := DiveTheme.button(String(GameConfig.BUILD_PIECES[pid]["name"]))
 		btn.custom_minimum_size = Vector2(65, 31)
+		btn.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.mouse_filter = Control.MOUSE_FILTER_STOP
+		btn.pressed.connect(func():
+			if _diver != null and _diver.build_mode_active:
+				_diver.select_build_piece(pid)
+		)
 		btn.add_theme_font_size_override("font_size", 12)
 		brow.add_child(btn)
 		_build_buttons.append(btn)
-	var build_controls := _make_label("Cuộn: chọn mẫu    R: xoay    Chuột trái: đặt    Chuột phải: hủy", 13, Color("#A7CEC8"), false)
+	var build_controls := _make_label("Bấm/cuộn: chọn  ·  Giữ chuột phải kéo: nhìn  ·  R: xoay  ·  Chuột trái: đặt  ·  B/chuột phải: hủy", 13, Color("#A7CEC8"), false)
 	build_controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bcol.add_child(build_controls)
 
@@ -466,7 +572,7 @@ func _build_compact_hud() -> void:
 	var o2_row := HBoxContainer.new()
 	o2_row.add_theme_constant_override("separation", 6)
 	o2_row.add_child(_make_icon("res://assets/sprites/icon_o2.png", 26))
-	_o2_label = _make_label("O₂ 100%", 24, Color("#F8F3E6"), true)
+	_o2_label = _make_label("O2 100%", 24, Color("#F8F3E6"), true)
 	_o2_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_o2_sec_label = _make_label("120s", 11, Color("#96EDE2"), true)
 	o2_row.add_child(_o2_label)
@@ -516,6 +622,8 @@ func _build_compact_hud() -> void:
 	_hotbar_root.anchor_bottom = 1.0
 	_hotbar_root.offset_left = -189
 	_hotbar_root.offset_right = 189
+	_hotbar_root.alignment = BoxContainer.ALIGNMENT_CENTER
+	_hotbar_root.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hotbar_root.offset_top = -80
 	_hotbar_root.offset_bottom = -14
 	_hotbar_root.add_theme_constant_override("separation", 4)
@@ -529,6 +637,10 @@ func _build_compact_hud() -> void:
 		["4", "x0", "res://assets/sprites/icon_water.png"],
 		["5", "Khóa", "res://assets/sprites/icon_cutter.png"],
 		["6", "B", "res://assets/sprites/icon_build.png"],
+		["7", "", "res://assets/sprites/icon_axe.svg"],
+		["8", "", "res://assets/sprites/icon_pick.svg"],
+		["9", "", "res://assets/sprites/icon_spear.svg"],
+		["0", "", "res://assets/sprites/icon_knife.svg"],
 	]
 	for sd in slot_defs:
 		var slot_p := _make_panel(Color("#102C3A"), Color(0.24, 0.68, 0.66, 0.58), 0.80)
@@ -558,10 +670,28 @@ func _build_compact_hud() -> void:
 		_slot_panels.append(slot_p)
 		_slot_badges.append(bl)
 
+	_danger_edge = ColorRect.new()
+	_danger_edge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_danger_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var edge_shader := Shader.new()
+	edge_shader.code = """
+		shader_type canvas_item;
+		void fragment() {
+			vec2 edge = abs(UV * 2.0 - 1.0);
+			float fade = smoothstep(0.67, 1.0, max(edge.x, edge.y));
+			COLOR *= vec4(0.88, 0.25, 0.17, fade);
+		}
+	"""
+	var edge_material := ShaderMaterial.new()
+	edge_material.shader = edge_shader
+	_danger_edge.material = edge_material
+	_danger_edge.hide()
+	root.add_child(_danger_edge)
+	root.move_child(_danger_edge, 0)
 	_build_pause_overlay(root)
 	_build_title_overlay(root)
 	_build_victory_overlay(root)
-	root.move_child(_toast_panel, -1)
+	root.move_child(_notices, -1)
 
 
 func _build_pause_overlay(root: Control) -> void:
@@ -645,7 +775,7 @@ func _build_victory_overlay(root: Control) -> void:
 	var t := _make_label("TRẠM PHÁT TÍN HIỆU ĐÃ HOẠT ĐỘNG!", 17, Color("#96EDE2"), true)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(t)
-	var msg := _make_label("Bạn đã xây dựng căn cứ, chế tạo Máy cắt, thu hồi Lõi tín hiệu từ Tàu đắm và khôi phục liên lạc đảo!\nBạn có thể tiếp tục mở rộng nhà và khám phá biển xanh.", 12, Color("#F8F2E4"), false)
+	var msg := _make_label("Bạn đã xây dựng căn cứ, chế tạo Máy cắt, thu hồi Lõi tín hiệu từ Tàu đắm và khôi phục liên lạc đảo!\nChặng tiếp theo: nâng cấp bè buồm để thám hiểm xa bờ. Bạn vẫn có thể xây và lặn quanh đảo.", 12, Color("#F8F2E4"), false)
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(msg)

@@ -1,3 +1,41 @@
+# Cloud · Phát hành bản Quần Đảo qua GitHub Pages (2026-12-03)
+
+- Repo đã được chủ tài khoản chuyển sang public. GitHub Pages triển khai bản Web Quần Đảo từ thư mục gốc của nhánh `gh-pages`, commit `02cc3e1663dfd3a350c6f02c3359213de4831743`. Nhánh này chỉ chứa các tệp tĩnh từ ZIP audit và `.nojekyll`.
+- Link công khai là https://anthonynguyen93.github.io/Game-Promts/. Trang iframe audit ở `audit-no-pointer-lock.html`. GitHub báo `built`, và `cmp` xác nhận HTML, JavaScript, PCK, WASM nén và trang iframe trên Pages khớp bản đã kiểm tra trong Cloud.
+- Chromium với phiên mới chưa đăng nhập đã tải game từ Pages, mở ván mới và xem bản đồ với 0 lỗi console. Bài thử Chromium bỏ qua lỗi chứng chỉ của proxy Cloud trong riêng phiên kiểm tra. Lượt tải đối chiếu bằng `curl` giữ xác thực TLS.
+- Muốn cập nhật bản chơi công khai, xuất bản Web mới và cập nhật nhánh `gh-pages`. Địa chỉ Pages dùng vùng lưu riêng với preview Cloud.
+
+---
+
+# Cloud · Quần đảo, khai thác và kiểm tra Web (2026-12-03)
+
+- Nhánh `feat/vucxanh-visual-playtest`, HEAD gốc `87f7aadd76eb65cced6a68860149091a9cc2d0b0`. Công việc nằm trong `VucXanh/` trên Godot `4.7.2.stable.official.ed1daf0bf`. Giữ bản sửa đợt trước trong workspace.
+- Nút túi và thanh xây xử lý ngay khi nhấn chuột. Các tab trạm cho xem trước, có thông báo khoảng cách. Thêm thao tác chuyển một món, chia chồng và chuyển nhanh hai chiều. Kho căn cứ có 18 hoặc 36 ô, kho bè 8 ô độc lập. Tháo công trình kiểm tra chỗ cho toàn bộ vật liệu trước khi hoàn trả. Lưu khi đang di dời ghi vị trí cũ.
+- Rìu, cuốc, lao cá và dao lặn có biểu tượng, động tác, âm thanh và mảnh vỡ. Mạch Titan cần cuốc hợp kim. Hạ các đá rìa xuống nền cát và đỡ sống tàu ven bờ. Badge nền tối cho camera dự phòng, nhắc nạp khí khi mặt nước và bình dưới 30%.
+- Ván mới có vùng chơi 450 × 450 m, hai đảo ngoài, bốn tầng lặn, 19 công thức, có bè, tàu hàng cắt nhiệt, lối thoát phụ và hang phân nhánh. Có vùng bản đồ đã khám phá, phao, chu kỳ 16 phút, ngủ, sinh vật săn mồi, bẫy cá và túi đồ nổi sau khi ngất. Save v2 cũ giữ mục tiêu Lõi tín hiệu ven bờ.
+- Kiểm tra Godot bằng XDG tạm. Từ gốc repo chạy `godot --headless --path VucXanh --editor --import`, rồi `godot --headless --path VucXanh --script res://tests/<suite>.gd`. Kết quả: route 13/13, collision 22/22, full 34/34, save 24/24, playtest 14/14 và expedition 42/42. Không có lỗi GDScript trong các log cuối. Expedition dùng raycast thật để khai thác, nhặt bản vẽ và mở cửa. Bài này bố trí sẵn từng tình huống và kiểm tra các mốc tiến trình, không mô phỏng một lượt chơi liền mạch.
+- Xuất Web bằng `node VucXanh/tools/export-web.mjs VucXanh/build/web-expedition-audit` với Node 24 và templates cùng phiên bản Godot. Gói gửi Anti: `VucXanh/build/vuc-xanh-quan-dao-web-audit.zip`. ZIP gồm `index.html`, `audit-no-pointer-lock.html` và hướng dẫn HTTP. Preview Cloud cổng 3000 chạy bản này. Site riêng lâu dài chưa được cập nhật.
+- Chromium/WebGL 2 trang trực tiếp: khóa con trỏ hoạt động, click đổi tab và chọn công thức, click nút Đóng, chọn mẫu xây và mở bản đồ [M]. Không có lỗi console trong lượt kiểm tra trực tiếp. Trong iframe chặn Pointer Lock, camera dự phòng hoạt động và tab Rương có banner chỉ xem khi ở xa. Với save bố trí gần rương, click Cất 1 rồi Chia đôi đã giữ đúng 5 gỗ trong hai chồng ở túi và 1 gỗ trong rương. F5 ghi đúng số lượng và Tiếp tục sau reload hiện lại cả hai kho. Không có lỗi console trong lượt iframe hoàn tất. Ảnh ở `VucXanh/build/web-check-expedition/`.
+- Kiểm tra Web theo từng save bố trí trước: click rìu lấy 4 sợi dừa, click cuốc lấy 2 đá và 2 đá lửa, mở cửa nhiệt sau khi bật đèn, hồi khí ở Rạn Ngoài, điều khiển bè tới bờ Đảo Đông Bắc, và nhặt Lõi tín hiệu trong hang bằng [E]. Xác nhận thay đổi qua F5 và IndexedDB. Godot headless kiểm tra lái bè sang cả hai đảo, bắt cá bằng lao, dao đẩy cá săn mồi, áp suất dưới 42 m, cửa thoát phụ và đem lõi về sửa tháp.
+- Còn cần một lượt chơi trọn tuyến từ bãi đến tháp bằng người chơi để đo thời gian, nhịp chuẩn bị, thời lượng bình khí và cân bằng tài nguyên.
+
+---
+
+# Cloud · Sửa lỗi Web và vòng lặn (2026-12-03)
+
+Từ `87f7aadd76eb65cced6a68860149091a9cc2d0b0` trên `feat/vucxanh-visual-playtest`. Dự án ở `VucXanh/`, Godot `4.7.2.stable.official.ed1daf0bf`.
+
+- Trình duyệt có thể từ chối Pointer Lock. Game đọc trạng thái khóa thật của canvas, dùng kéo chuột phải hoặc bốn phím mũi tên khi chưa khóa. `P` thử khóa lại. Trong chế độ xây, con trỏ hiện để bấm chọn mẫu. Chuột phải bấm để hủy, kéo để nhìn. Ghost dùng hình học của công trình thực, xoay cùng mẫu và không có va chạm.
+- HUD dùng `O2`, thêm mốc chòi, suối và tàu đắm theo ngữ cảnh. Toast và cảnh báo nằm dưới thanh xây. Khi mở túi hoặc trạm, oxy, nước, đói và sinh vật dừng theo mô phỏng. Lưu từ Pause dùng cùng đường ghi với F5 và hiện xác nhận. Giữ schema save v2. UID của rương cứu hộ bảo toàn trạng thái đã lấy phần nước.
+- Chòi có bậc đi với ramp khớp nền/sàn, mái bạt nối xà/cột. Rạn có các nhánh san hô được tạo riêng, nền cát đỡ sống tàu và khoang tối hơn. Rương, bình nước và thùng trên cầu tàu có phản hồi phím E. Cụm vật liệu đầu đặt gần bậc thang, có vòng sáng khi ngắm.
+- Cá bơi theo đàn, né người và có thể vồ bằng tay không qua chuột trái ở gần. Sứa đốt và đẩy lùi. Cột bọt nạp một phần khí, có thời gian hồi. Cảnh báo sinh tồn có viền và âm thanh theo nhịp. Bổ sung tiếng bước chân, xuống nước, trồi lên, nhặt, bật/tắt đèn, xây, nấu và chế tạo. Chân vịt, bình lớn, đèn mạnh vẫn có tác dụng. Bè buồm xuất hiện dưới dạng gợi ý chặng sau trong màn hoàn thành tháp.
+- Kiểm tra headless với XDG tạm và save theo suite: import sạch, `route_smoke_test` 13/13, `collision_repro_test` 22/22, `full_game_suite_test` 34/34, `save_isolation_test` 24/24 và `playtest_regression_test` 14/14. Ví dụ từ gốc repo: `godot --headless --path VucXanh --import`, rồi `godot --headless --path VucXanh --script res://tests/playtest_regression_test.gd`.
+- Xuất bằng `node VucXanh/tools/export-web.mjs`, với template Godot chính thức đã xác minh SHA512. Bản Cloud ở `VucXanh/build/web/` và `VucXanh/build/vuc-xanh-web.zip`. Ảnh ở `VucXanh/build/web-check/`. Các góc cảnh chòi, san hô, thân tàu và so sánh đèn được chụp bằng Godot desktop Compatibility.
+- Chromium WebGL 2, iframe cố ý tắt Pointer Lock: đã thấy không có lỗi promise hay cảnh báo 2D MSAA, cả phím mũi tên và kéo chuột đổi góc, click Khung cửa chọn đúng mẫu, toast không chồng và nút Pause hiện “Đã lưu tiến trình.”. Đã tải save cách ly từ IndexedDB qua nút Tiếp tục, nhắm gỗ trên bãi, bấm E và kiểm tra F5 ghi đúng 3 gỗ. Sau một lần tải nữa, túi dưới nước vẫn hiện 3 gỗ. HUD Web hiện O2, cảnh báo khí thấp và mốc Chòi. Đã mở/đóng túi bằng Tab trong nước và xác nhận đèn đổi trạng thái khi bấm chuột trái/F. Chromium ghi nhận tám lượt phát Web Audio trong kịch bản lặn có cảnh báo và bật/tắt đèn. Bản Web mở trực tiếp cũng đã xác nhận khóa con trỏ hoạt động. Chưa kiểm âm bằng tai trên thiết bị thật.
+- Chưa cập nhật Site đang xuất bản. Mở bản export qua HTTP theo README dự án.
+
+---
+
 # Cloud · Chuẩn bị chuyến lặn đầu (2026-12-03)
 
 - Nhánh `feat/vucxanh-visual-playtest`, tiếp tục từ `d241697b69556cc616106a5c606677a268128398`. Chỉ sửa dự án Godot `VucXanh/`.

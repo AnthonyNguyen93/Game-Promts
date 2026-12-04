@@ -6,6 +6,7 @@ const SHELL := Color("#F5F1E7")
 const MIST := Color("#B2D0CB")
 const SEA := Color("#79C7B8")
 const CORAL := Color("#F0AA8D")
+const UI_FONT := "res://assets/fonts/UiFont-Regular.ttf"
 
 
 static func panel(fill: Color, edge: Color, padding: int = 12) -> StyleBoxFlat:
@@ -24,6 +25,7 @@ static func panel(fill: Color, edge: Color, padding: int = 12) -> StyleBoxFlat:
 static func button(text: String, primary: bool = false) -> Button:
 	var control := Button.new()
 	control.text = text
+	control.add_theme_font_override("font", load(UI_FONT))
 	control.custom_minimum_size.y = 38
 	control.add_theme_font_size_override("font_size", 15)
 	var fill := Color("#326253") if primary else Color("#193C4B")
@@ -42,6 +44,7 @@ static func button(text: String, primary: bool = false) -> Button:
 static func label(text: String, size: int = 15, color: Color = SHELL) -> Label:
 	var control := Label.new()
 	control.text = text
+	control.add_theme_font_override("font", load(UI_FONT))
 	control.add_theme_font_size_override("font_size", size)
 	control.add_theme_color_override("font_color", color)
 	return control
@@ -51,4 +54,8 @@ static func icon(id: String) -> Texture2D:
 	var illustrated := "res://assets/art/%s.webp" % id
 	if ResourceLoader.exists(illustrated):
 		return load(illustrated) as Texture2D
-	return load("res://assets/sprites/%s.png" % id) as Texture2D
+	var custom := "res://assets/sprites/%s.svg" % id
+	if ResourceLoader.exists(custom):
+		return load(custom) as Texture2D
+	var sprite := "res://assets/sprites/%s.png" % id
+	return load(sprite) as Texture2D if ResourceLoader.exists(sprite) else null

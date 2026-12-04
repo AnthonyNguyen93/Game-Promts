@@ -3,7 +3,7 @@ extends Control
 
 signal close_requested
 
-const TITLES := {"bag": "Túi đồ", "chest": "Rương", "campfire": "Bếp lửa", "workbench": "Bàn chế tạo"}
+const TITLES := {"bag": "Túi đồ", "chest": "Rương", "campfire": "Bếp lửa", "workbench": "Bàn chế tạo", "research": "Nghiên cứu", "raft": "Khoang bè", "recovery": "Túi thu hồi"}
 const BENEFITS := {
 	"cook_fish": "Nấu cá tươi thành bữa ăn dùng cho chuyến lặn.",
 	"boil_coconut": "Lọc dừa thành nước sạch để mang theo.",
@@ -25,6 +25,7 @@ var _list: VBoxContainer
 var _detail: VBoxContainer
 var _feedback: Label
 var _title: Label
+var _station_tip: Label
 
 
 func _ready() -> void:
@@ -43,13 +44,19 @@ func _input(event: InputEvent) -> void:
 		close_panel()
 
 
+func _button(label: String, primary: bool = false) -> Button:
+	var button := DiveTheme.button(label, primary)
+	button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	return button
+
+
 func open_tab(tab_id: String) -> void:
 	if not TITLES.has(tab_id):
 		return
 	_select_tab(tab_id)
 	show()
 	refresh()
-	(_tabs[tab_id] as Button).grab_focus()
+	(_tabs.get(tab_id, _tabs["bag"]) as Button).grab_focus()
 
 
 func close_panel() -> void:
@@ -65,15 +72,29 @@ func refresh() -> void:
 	for key: String in _tabs:
 		var tab := _tabs[key] as Button
 		tab.self_modulate = DiveTheme.SEA if key == _active_tab else Color.WHITE
-		tab.disabled = key != "bag" and not _diver.has_station(key)
-		tab.tooltip_text = "Dựng %s bằng phím B để mở." % TITLES[key] if tab.disabled else ""
+		tab.tooltip_text = "Xem trước" if not _diver.near_station(key) else ""
+	_station_tip.visible = not _diver.near_station(_active_tab)
+	_station_tip.text = "Chỉ xem · %s" % _diver.station_reason(_active_tab) if _station_tip.visible else ""
 	_clear(_list)
 	_clear(_detail)
-	if _active_tab in ["bag", "chest"]:
+	if _active_tab in ["bag", "chest", "raft", "recovery"]:
 		_show_items(_diver.bag, false)
-		if _active_tab == "chest":
-			_show_items(_diver.chest, true)
-		_show_item_detail()
+		if _active_tab == "bag":
+			_list.add_child(DiveTheme.label("Chế tạo trong túi", 14, DiveTheme.MIST))
+			_show_recipes()
+		elif _diver.near_station(_active_tab):
+			_show_items(_diver.storage_for(_active_tab), true)
+			var quick := _button("Cất nhanh nguyên liệu" if _active_tab != "recovery" else "Thu hồi đồ vừa túi")
+			quick.pressed.connect(func(): _show_result(_diver.quick_transfer(_active_tab), "Đã chuyển các chồng vừa chỗ trống."))
+			_list.add_child(quick)
+			if _active_tab != "recovery":
+				var withdraw := _button("Lấy nhanh nguyên liệu")
+				withdraw.pressed.connect(func(): _show_result(_diver.quick_transfer(_active_tab, true), "Đã lấy các chồng vừa túi."))
+				_list.add_child(withdraw)
+		if _selected_recipe.is_empty():
+			_show_item_detail()
+		else:
+			_show_recipe_detail()
 	else:
 		_show_recipes()
 		_show_recipe_detail()
@@ -88,7 +109,7 @@ func _select_tab(tab: String) -> void:
 
 
 func _show_items(box: InventoryContainer, in_chest: bool) -> void:
-	_list.add_child(DiveTheme.label("Trong rương" if in_chest else "Trong túi", 14, DiveTheme.MIST))
+	_list.add_child(DiveTheme.label("Trong kho (%d ô)" % box.max_slots if in_chest else "Trong túi", 14, DiveTheme.MIST))
 	var occupied := 0
 	for index in box.slots.size():
 		var entry: Dictionary = box.slots[index]
@@ -96,11 +117,12 @@ func _show_items(box: InventoryContainer, in_chest: bool) -> void:
 			continue
 		occupied += 1
 		var spec: Dictionary = GameConfig.ITEMS[entry["item_id"]]
-		var button := DiveTheme.button("%s   ×%d" % [spec["name"], entry["qty"]], index == _selected_slot and in_chest == _selected_chest)
+		var button := _button("%s   ×%d" % [spec["name"], entry["qty"]], index == _selected_slot and in_chest == _selected_chest)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.icon = DiveTheme.icon(spec["icon"])
 		button.add_theme_constant_override("icon_max_width", 25)
 		button.pressed.connect(func():
+			_selected_recipe = ""
 			_selected_slot = index
 			_selected_chest = in_chest
 			_feedback.text = ""
@@ -113,7 +135,7 @@ func _show_items(box: InventoryContainer, in_chest: bool) -> void:
 
 
 func _show_item_detail() -> void:
-	var box := _diver.chest if _selected_chest else _diver.bag
+	var box := _diver.storage_for(_active_tab) if _selected_chest else _diver.bag
 	if _selected_slot < 0 or _selected_slot >= box.slots.size() or box.slots[_selected_slot].is_empty():
 		_detail.add_child(_wrapped("Chọn một món để xem khối lượng và thao tác có thể dùng."))
 		return
@@ -126,7 +148,7 @@ func _show_item_detail() -> void:
 	var thirst := float(item.get("thirst", 0.0))
 	if hunger > 0.0 or thirst > 0.0:
 		_detail.add_child(_wrapped("Hồi %.0f điểm đói và %.0f điểm khát." % [hunger, thirst]))
-		if not _selected_chest:
+		if not _selected_chest and _diver.near_station(_active_tab):
 			_action("Ăn / uống một món", func(): _show_result(_diver.use_bag_slot(_selected_slot), "Đã dùng một món."))
 	elif item.get("quest_protected", false):
 		_detail.add_child(_wrapped("Vật phẩm nhiệm vụ. Xem mục tiêu trên HUD để biết bước tiếp theo."))
@@ -134,11 +156,12 @@ func _show_item_detail() -> void:
 		_detail.add_child(_wrapped("Nấu ở bếp lửa để làm thức ăn."))
 	else:
 		_detail.add_child(_wrapped("Nguyên liệu xây dựng hoặc chế tạo."))
-	if _active_tab == "chest":
-		var destination := _diver.bag if _selected_chest else _diver.chest
-		_action("Lấy cả chồng" if _selected_chest else "Cất cả chồng", func():
-			_show_result(InventoryContainer.transfer_slot(box, _selected_slot, destination, -1), "Đã chuyển vật phẩm."))
-	if int(entry["qty"]) > 1:
+	if _active_tab in ["chest", "raft", "recovery"] and _diver.near_station(_active_tab) and (_active_tab != "recovery" or _selected_chest):
+		for amount: int in [1, -1]:
+			var verb := "Lấy" if _selected_chest else "Cất"
+			_action("%s %s" % [verb, "1 món" if amount == 1 else "cả chồng"], func():
+				_show_result(_diver.transfer_storage(_active_tab, _selected_chest, _selected_slot, amount), "Đã chuyển vật phẩm."))
+	if int(entry["qty"]) > 1 and _diver.near_station(_active_tab):
 		_action("Chia đôi chồng", func():
 			_show_result({"ok": box.split_slot(_selected_slot), "reason": "Cần một ô trống để chia chồng."}, "Đã chia đôi chồng."))
 
@@ -148,7 +171,7 @@ func _show_recipes() -> void:
 		var recipe: Dictionary = GameConfig.RECIPES[id]
 		if recipe["station"] != _active_tab:
 			continue
-		var button := DiveTheme.button(recipe["name"], id == _selected_recipe)
+		var button := _button("Cấp %d · %s" % [recipe.get("tier", 2), recipe["name"]], id == _selected_recipe)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.icon = DiveTheme.icon(recipe["icon"])
 		button.add_theme_constant_override("icon_max_width", 25)
@@ -168,11 +191,15 @@ func _show_recipe_detail() -> void:
 	var recipe: Dictionary = GameConfig.RECIPES[_selected_recipe]
 	_detail.add_child(DiveTheme.label(recipe["name"], 22))
 	_add_preview(DiveTheme.icon(recipe["icon"]))
-	_detail.add_child(_wrapped(BENEFITS[_selected_recipe]))
-	_detail.add_child(DiveTheme.label("Nguyên liệu trong túi và rương", 14, DiveTheme.MIST))
+	_detail.add_child(_wrapped(String(recipe.get("benefit", BENEFITS.get(_selected_recipe, "")))))
+	var reason := _diver.recipe_lock_reason(recipe)
+	if not reason.is_empty():
+		_detail.add_child(_wrapped(reason))
+	var nearby_storage := _diver.crafting_storage(_active_tab)
+	_detail.add_child(DiveTheme.label("Nguyên liệu trong túi và rương gần đây" if nearby_storage else "Nguyên liệu trong túi", 14, DiveTheme.MIST))
 	var ready := true
 	for id: String in recipe["ingredients"]:
-		var have := InventoryContainer.count_combined(id, _diver.bag, _diver.chest)
+		var have := InventoryContainer.count_combined(id, _diver.bag, nearby_storage)
 		var need := int(recipe["ingredients"][id])
 		var enough := have >= need
 		ready = ready and enough
@@ -181,7 +208,7 @@ func _show_recipe_detail() -> void:
 	var owned: bool = recipe["kind"] == "gear" and _diver.unlocked_gear.has(recipe.get("gear_id", ""))
 	var button := _action("Đã sở hữu" if owned else "Chế tạo", func():
 		_show_result(_diver.craft_recipe(_selected_recipe), "Đã chế tạo %s." % recipe["name"]))
-	button.disabled = owned or not ready
+	button.disabled = owned or not ready or not reason.is_empty() or not _diver.near_station(_active_tab)
 
 
 func _add_preview(texture: Texture2D) -> void:
@@ -195,7 +222,7 @@ func _add_preview(texture: Texture2D) -> void:
 
 
 func _action(text: String, callback: Callable) -> Button:
-	var button := DiveTheme.button(text, true)
+	var button := _button(text, true)
 	button.pressed.connect(callback)
 	_detail.add_child(button)
 	return button
@@ -214,7 +241,7 @@ func _focus_detail() -> void:
 		if child is Button and not child.disabled:
 			child.grab_focus()
 			return
-	(_tabs[_active_tab] as Button).grab_focus()
+	(_tabs.get(_active_tab, _tabs["bag"]) as Button).grab_focus()
 
 
 func _clear(container: Control) -> void:
@@ -252,17 +279,19 @@ func _build_ui() -> void:
 	header.add_child(_title)
 	_weight = DiveTheme.label("", 15, DiveTheme.MIST)
 	header.add_child(_weight)
-	var close := DiveTheme.button("Đóng  [Tab / Esc]")
+	var close := _button("Đóng  [Tab / Esc]")
 	close.pressed.connect(close_panel)
 	header.add_child(close)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	column.add_child(tabs)
-	for id: String in TITLES:
-		var button := DiveTheme.button(TITLES[id])
+	for id: String in ["bag", "chest", "campfire", "workbench", "research", "raft"]:
+		var button := _button(TITLES[id])
 		button.pressed.connect(func(): _select_tab(id))
 		tabs.add_child(button)
 		_tabs[id] = button
+	_station_tip = _wrapped("")
+	column.add_child(_station_tip)
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 16)
@@ -280,9 +309,14 @@ func _build_ui() -> void:
 	details.custom_minimum_size.x = 345
 	details.add_theme_stylebox_override("panel", DiveTheme.panel(Color("#173845"), Color("#355760"), 16))
 	body.add_child(details)
+	var detail_scroll := ScrollContainer.new()
+	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	detail_scroll.follow_focus = true
+	details.add_child(detail_scroll)
 	_detail = VBoxContainer.new()
-	_detail.add_theme_constant_override("separation", 10)
-	details.add_child(_detail)
+	_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_detail.add_theme_constant_override("separation", 8)
+	detail_scroll.add_child(_detail)
 	_feedback = _wrapped("")
 	_feedback.custom_minimum_size.y = 22
 	column.add_child(_feedback)

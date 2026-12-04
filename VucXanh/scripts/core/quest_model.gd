@@ -33,7 +33,7 @@ func compute_objective(
 			pid = p.get_piece_id()
 		if pid in ["foundation", "floor", "wall", "doorway", "roof"]:
 			has_shelter_part = true
-		elif pid == "chest":
+		elif pid in ["chest", "large_chest"]:
 			has_chest = true
 		elif pid == "campfire":
 			has_campfire = true

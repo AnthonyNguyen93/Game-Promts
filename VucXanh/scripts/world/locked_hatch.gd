@@ -5,6 +5,7 @@ extends StaticBody3D
 ## Blocks physical entry when locked; switches cleanly open when cut with crafted Dive Cutter [5].
 
 var is_cut: bool = false
+var required_gear := "dive_cutter"
 var _door_mesh: MeshInstance3D
 var _door_col: CollisionShape3D
 var _lock_mat: ShaderMaterial
@@ -81,8 +82,11 @@ func set_cut_open(open_now: bool) -> void:
 func get_prompt_text(has_cutter: bool, cutter_selected: bool) -> String:
 	if is_cut:
 		return ""
+	if required_gear == "inside":
+		return "[E] Chốt thoát hiểm · Mở từ trong khoang"
+	var tool := "Máy cắt nhiệt" if required_gear == "thermal_cutter" else "Máy cắt"
 	if not has_cutter:
-		return "Cửa khoang bị khóa — Cần ghép Máy cắt tại Bàn chế tạo"
+		return "Cần %s tại Bàn chế tạo" % tool
 	if not cutter_selected:
-		return "Nhấn [5] chọn Máy cắt để cắt mở cửa khoang"
-	return "[E] / [Click] Dùng Máy cắt mở cửa khoang"
+		return "[5] Chọn %s để mở cửa khoang" % tool
+	return "[E] / [Click] Dùng %s mở cửa khoang" % tool

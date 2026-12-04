@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -85,7 +85,14 @@ try {
   const staged = join(temp, 'project');
   const dist = join(temp, 'dist');
   const excluded = new Set(['.git', '.godot', 'build', 'scratch', 'tools']);
-  cpSync(project, staged, { recursive: true, filter: (file) => file === project || !excluded.has(basename(file)) });
+  mkdirSync(staged);
+  for (const entry of readdirSync(project)) {
+    if (excluded.has(entry)) continue;
+    cpSync(join(project, entry), join(staged, entry), {
+      recursive: true,
+      filter: (file) => !excluded.has(basename(file)),
+    });
+  }
   mkdirSync(dist);
   runGodot(staged, '--import', '--no-progress');
   const configPath = join(staged, 'project.godot');

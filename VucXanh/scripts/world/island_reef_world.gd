@@ -23,14 +23,22 @@ var placed_pieces: Array[PlacedPiece] = []
 var world_items: Array[PickupItem] = []
 
 var _kelp_sways: Array[Dictionary] = []
-var _fish_loops: Array[Dictionary] = []
+var fish: Array[ReefFish] = []
+var _wildlife_time := 0.0
+var _sting_cooldown := 0.0
+var _vent_refill_cooldown := 0.0
+var _vent_source := Vector3.ZERO
+var _wreck: Node3D
 var _jellies: Array[Dictionary] = []
+var expedition: ExpeditionWorld
+var legacy_route := true
 var _bubbles: Array[Dictionary] = []
 
 
 func _ready() -> void:
 	_setup_sky_and_sun()
 	_build_terrain()
+	_build_outer_terrain()
 	_build_horizon_islands_and_clouds()
 	_build_island_shelter_and_framing()
 	_build_pier_and_sailboat()
@@ -42,6 +50,9 @@ func _ready() -> void:
 	_items_root = Node3D.new()
 	_items_root.name = "WorldInteractables"
 	add_child(_items_root)
+	expedition = ExpeditionWorld.new()
+	expedition.world = self
+	add_child(expedition)
 	spawn_default_world_items()
 
 
@@ -53,6 +64,15 @@ func get_spawn_transform() -> Transform3D:
 
 
 func get_terrain_height(x: float, z: float) -> float:
+	var height := _base_terrain_height(x, z)
+	var wreck := GameConfig.HERO_WRECK_POS
+	var offset := Vector2(x - wreck.x, z - wreck.z).rotated(deg_to_rad(56.0))
+	var bank := (1.0 - smoothstep(4.0, 9.4, absf(offset.x))) * (1.0 - smoothstep(0.4, 3.0, absf(offset.y)))
+	var crest := _base_terrain_height(wreck.x, wreck.z) + 1.31
+	return lerpf(height, maxf(height, crest), bank)
+
+
+func _base_terrain_height(x: float, z: float) -> float:
 	# Keep a wide, gentle cream-sand beach apron around shelter, spawn, and pier (y ≈ 0.35..0.95)
 	# with grassy island hill rising further west (x < -17) so spawn stands on warm sand!
 	var hill_dist := Vector2((x + 24.5) * 0.82, z * 0.90).length()
@@ -72,43 +92,60 @@ func get_terrain_height(x: float, z: float) -> float:
 			sea_drop += bank * 2.2 * deep_t
 
 	var undulation := sin(x * 0.16) * cos(z * 0.18) * 0.16 + cos((x + z) * 0.11) * 0.10
-	return island_h + sea_drop + undulation * (0.30 if x > -16.0 and x < 14.0 else 0.8)
+	var home_height := island_h + sea_drop + undulation * (0.30 if x > -16.0 and x < 14.0 else 0.8)
+	var home_edge := maxf(maxf(-x - 32.0, x - 63.0), absf(z) - 33.0)
+	if home_edge <= 0.0:
+		return home_height
+	return lerpf(home_height, ExpeditionWorld.seabed(x, z), smoothstep(0.0, 25.0, home_edge))
 
 
-func update_atmosphere(submerged: bool, depth_m: float) -> void:
+func update_atmosphere(submerged: bool, depth_m: float, eye: Vector3) -> void:
 	if _env == null:
 		return
+	var hold_shadow := 0.0
+	if submerged and _wreck != null:
+		var local := _wreck.to_local(eye)
+		if local.x > -2.25 and local.x < 1.05 and local.y > -0.12 and local.y < 2.45 and local.z < 0.15:
+			hold_shadow = smoothstep(-2.70, -1.85, local.z)
 	if _sun_beams != null:
-		_sun_beams.visible = submerged
+		_sun_beams.visible = submerged and hold_shadow < 0.35
+	var daylight := expedition.daylight() if expedition else 1.0
+	_env.background_energy_multiplier = lerpf(0.32, 1.0, daylight)
 	if submerged:
-		var t := clampf(depth_m / 12.0, 0.0, 1.0)
+		var t := smoothstep(2.4, 14.0, depth_m)
+		hold_shadow = maxf(hold_shadow, smoothstep(26.0, 59.0, depth_m) * 0.88)
 		_env.fog_enabled = true
-		_env.fog_light_color = Color("#448F98").lerp(Color("#12344D"), t)
-		_env.fog_density = lerpf(0.018, 0.033, t)
+		_env.fog_light_color = Color("#448F98").lerp(Color("#102B3C"), t).lerp(Color("#071316"), hold_shadow)
+		_env.fog_density = lerpf(0.018, 0.050, t)
 		_env.ambient_light_color = Color("#9BD5CF").lerp(Color("#547F9C"), t)
-		_env.ambient_light_energy = lerpf(0.45, 0.32, t)
+		_env.ambient_light_energy = lerpf(lerpf(0.45, 0.16, t), 0.07, hold_shadow)
 		if _sun_light != null:
-			_sun_light.light_energy = lerpf(0.78, 0.46, t)
+			_sun_light.light_energy = lerpf(lerpf(0.78, 0.24, t), 0.035, hold_shadow)
 	else:
 		_env.fog_enabled = true
-		_env.fog_light_color = Color("#BDDCE5")
+		_env.fog_light_color = Color("#27405B").lerp(Color("#BDDCE5"), daylight)
 		_env.fog_density = 0.0018
 		_env.ambient_light_color = Color("#B8D1D8")
-		_env.ambient_light_energy = 0.30
+		_env.ambient_light_energy = lerpf(0.11, 0.30, daylight)
 		if _sun_light != null:
-			_sun_light.light_energy = 0.64
+			_sun_light.light_energy = lerpf(0.06, 0.64, daylight)
 
 
 func reset_route_triggers() -> void:
 	if _wreck_beacon != null:
 		_wreck_beacon.reset_trigger()
+	_wildlife_time = 0.0
+	_sting_cooldown = 0.0
+	_vent_refill_cooldown = 0.0
+	for swimmer in fish:
+		swimmer.reset()
 
 
 func _process(delta: float) -> void:
 	var t := float(Time.get_ticks_msec()) * 0.001
 	if _water_mat != null:
 		_water_mat.set_shader_parameter("time_sec", t)
-	if _dock_raft != null:
+	if _dock_raft != null and (not expedition or not expedition.raft_unlocked):
 		_dock_raft.position.y = 0.22 + sin(t * 1.4) * 0.045
 		_dock_raft.rotation_degrees.z = sin(t * 1.1) * 2.4
 	for k in _kelp_sways:
@@ -116,39 +153,48 @@ func _process(delta: float) -> void:
 		var ph := float(k["phase"])
 		n.rotation_degrees.z = sin(t * 1.35 + ph) * 8.0
 		n.rotation_degrees.x = cos(t * 1.05 + ph) * 5.0
-	for f in _fish_loops:
-		var fn := f["node"] as Node3D
-		var ang := float(f["angle"]) + t * float(f["speed"])
-		var c: Vector3 = f["center"]
-		var rx := float(f["rx"])
-		var rz := float(f["rz"])
-		var nx := c.x + cos(ang) * rx
-		var nz := c.z + sin(ang) * rz
-		var ny := c.y + sin(t * 1.9 + float(f["phase"])) * 0.18
-		var dx := -sin(ang) * rx
-		var dz := cos(ang) * rz
-		fn.position = Vector3(nx, ny, nz)
-		fn.rotation.y = atan2(-dz, dx) + PI
-	for j in _jellies:
-		var jn := j["node"] as Node3D
-		jn.position.y = float(j["base_y"]) + sin(t * 1.4 + float(j["phase"])) * 0.26
 	for b in _bubbles:
 		var bn := b["node"] as Node3D
 		bn.position.y += float(b["speed"]) * delta
 		bn.position.x = float(b["ox"]) + sin(t * 2.2 + float(b["phase"])) * 0.14
-		if bn.position.y > -0.35:
+		if bn.position.y > float(b.get("top", -0.35)):
 			bn.position.y = float(b["oy"])
 
 
-func step_world_simulation(sim_dt: float) -> void:
+func step_world_simulation(sim_dt: float, diver: FirstPersonDiver) -> void:
 	if sim_dt <= 0.0:
 		return
 	for p in placed_pieces:
 		if is_instance_valid(p):
-			p.step_simulation(sim_dt)
+			var rain_bonus := 2.0 if p.piece_id == "water_collector" and expedition != null and expedition.clock >= 545.0 and expedition.clock < 640.0 else 1.0
+			p.step_simulation(sim_dt * rain_bonus)
 	for wi in world_items:
 		if is_instance_valid(wi):
 			wi.step_simulation(sim_dt)
+	_wildlife_time += sim_dt
+	if expedition != null:
+		expedition.step(sim_dt, diver)
+	_sting_cooldown = maxf(0.0, _sting_cooldown - sim_dt)
+	_vent_refill_cooldown = maxf(0.0, _vent_refill_cooldown - sim_dt)
+	var eye := diver.head_pivot.global_position
+	for swimmer in fish:
+		var at := swimmer.position
+		swimmer.step(sim_dt, _wildlife_time, eye, diver.is_submerged and absf(eye.y - at.y) < 1.6, get_terrain_height(at.x, at.z))
+	for jelly in _jellies:
+		var node: Node3D = jelly["node"]
+		node.position.y = float(jelly["base_y"]) + sin(_wildlife_time * 1.4 + float(jelly["phase"])) * 0.26
+		if diver.is_submerged and _sting_cooldown <= 0.0:
+			var away := diver.global_position + Vector3.UP * 0.8 - node.global_position
+			if away.length_squared() < 0.75 * 0.75:
+				_sting_cooldown = 2.2
+				diver.apply_jelly_sting(away)
+	if diver.is_submerged and _vent_refill_cooldown <= 0.0:
+		var offset := eye - _vent_source
+		if Vector2(offset.x, offset.z).length() < 0.88 and offset.y >= 0.25 and offset.y < 2.5:
+			if diver.survival.receive_vent_air(24.0):
+				_vent_refill_cooldown = 32.0
+				diver.status_toast.emit("Bọt khí đã nạp thêm khí · Cột bọt cần hồi lại.")
+				diver.sound_cue.emit("surface")
 
 
 func _setup_sky_and_sun() -> void:
@@ -222,7 +268,7 @@ func _build_terrain() -> void:
 
 
 func _terrain_color(x: float, y: float, z: float) -> Color:
-	if y >= 1.38 and x < -14.5:
+	if y >= 1.38:
 		var grass_tone := 0.5 + 0.5 * sin(x * 0.25 + cos(z * 0.22) * 1.2)
 		var grass := Color("#4B844E").lerp(Color("#699B58"), grass_tone)
 		var edge := clampf((y - 1.38) / 0.55, 0.0, 1.0)
@@ -419,12 +465,14 @@ func _build_island_shelter_and_framing() -> void:
 
 	# Awning posts & billowing cream canvas roof
 	for ax in [sh_x - 2.8, sh_x + 2.8]:
-		_add_solid_cyl(shelter, Vector3(ax, sh_y + 1.04, sh_z + 1.8), 0.09, 2.08, mat_dark)
-		_add_solid_cyl(shelter, Vector3(ax, sh_y + 1.24, sh_z - 1.8), 0.09, 2.48, mat_dark)
+		for side in [-1.0, 1.0]:
+			var post_h := 2.37 if side < 0.0 else 2.07
+			_add_solid_cyl(shelter, Vector3(ax, sh_y + post_h * 0.5, sh_z + side * 1.92), 0.09, post_h, mat_dark)
+	_add_solid_box(shelter, "AwningBackRafter", Vector3(sh_x, sh_y + 2.24, sh_z - 1.92), Vector3(5.72, 0.20, 0.17), mat_dark)
+	_add_solid_box(shelter, "AwningFrontRafter", Vector3(sh_x, sh_y + 2.05, sh_z + 1.92), Vector3(5.72, 0.13, 0.17), mat_dark)
 	var awning := MeshInstance3D.new()
 	awning.mesh = load("res://assets/models/draped_awning.tres")
-	awning.position = Vector3(sh_x, sh_y + 2.34, sh_z + 0.05)
-	awning.rotation_degrees = Vector3(7.0, 0.0, 0.0)
+	awning.position = Vector3(sh_x, sh_y + 2.09, sh_z)
 	awning.material_override = mat_canvas
 	shelter.add_child(awning)
 
@@ -471,7 +519,9 @@ func _build_pier_and_sailboat() -> void:
 		st_vis.position = Vector3(-8.2, lerpf(py - 0.12, maxf(st_sand_y + 0.06, 0.28), t), lerpf(-1.1, -0.05, t))
 		st_vis.material_override = mat_warm
 		pier.add_child(st_vis)
-	_add_sloped_ramp_z(pier, Vector3(-8.2, maxf(st_sand_y - 0.04, 0.20), 0.35), Vector3(-8.2, py - 0.08, -1.45), 2.15, 0.18)
+	# Match the walking surface (rather than the collider center) to terrain and deck.
+	_add_sloped_ramp_z(pier, Vector3(-8.2, get_terrain_height(-8.2, 0.72) - 0.09, 0.72),
+		Vector3(-8.2, py - 0.09, -1.40), 2.18, 0.18)
 	_add_contact_shadow(pier, Vector3(-8.2, st_sand_y + 0.02, -0.1), 1.2, 0.6)
 
 	# Main pier extending east into turquoise water + smooth shore entry ramp + sea steps
@@ -532,10 +582,10 @@ func _build_water_surface_and_volume() -> void:
 	surf.name = "WaterSurface"
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var min_x := -42.0
-	var max_x := 142.0
-	var min_z := -64.0
-	var max_z := 64.0
+	var min_x := -GameConfig.WORLD_EDGE
+	var max_x := GameConfig.WORLD_EDGE
+	var min_z := -GameConfig.WORLD_EDGE
+	var max_z := GameConfig.WORLD_EDGE
 	var step := 3.0
 	var cols := int((max_x - min_x) / step)
 	var rows := int((max_z - min_z) / step)
@@ -571,9 +621,9 @@ func _build_water_surface_and_volume() -> void:
 	water_area.collision_mask = 2
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(170.0, 26.0, 130.0)
+	bs.size = Vector3(GameConfig.WORLD_EDGE * 2.0, 72.0, GameConfig.WORLD_EDGE * 2.0)
 	col.shape = bs
-	col.position = Vector3(68.0, -13.0, 0.0)
+	col.position = Vector3(0.0, -36.0, 0.0)
 	water_area.add_child(col)
 	add_child(water_area)
 
@@ -594,7 +644,7 @@ func _build_underwater_reef_and_wreck() -> void:
 
 	var boulder_a := load("res://assets/models/boulder_a.tres")
 	var boulder_b := load("res://assets/models/boulder_b.tres")
-	var coral_fan := load("res://assets/models/coral_fan.tres")
+	var coral_fan := GouacheMeshes.build_coral_fan()
 	var coral_cluster := GouacheMeshes.branching_coral()
 	var kelp_m := load("res://assets/models/kelp_ribbon.tres")
 
@@ -648,7 +698,7 @@ func _build_underwater_reef_and_wreck() -> void:
 		var layer := int(cr[2])
 		var cy := get_terrain_height(cp.x, cp.y)
 		var mat_r: Material = rock_near if layer == 0 else (rock_mid if layer == 1 else rock_far)
-		var rock_y := minf(cy + cs.y * 0.20, -4.8)
+		var rock_y := minf(cy - cs.y * 0.04, -4.8)
 		_add_solid_mesh(uw, Vector3(cp.x, rock_y, cp.y), cs, mat_r, boulder_a if layer != 1 else boulder_b)
 
 	# Intentional groups of coral & swaying kelp flanking both sides of the open central swim lane
@@ -689,20 +739,17 @@ func _build_underwater_reef_and_wreck() -> void:
 		uw.add_child(km)
 		_kelp_sways.append({"node": km, "phase": kp.x * 0.7})
 
-	# Silvery fish schools & translucent glowing jellyfish accents
-	var fish_m := GouacheMeshes.reef_fish()
+	# Catchable schools start in the lagoon, before the deeper reef hazards.
 	for fi in 12:
-		var fm := MeshInstance3D.new()
-		fm.mesh = fish_m
-		var center := Vector3(20.0 + float(fi % 3) * 7.0, -3.2 - float(fi % 3) * 1.1, -1.5 + float(fi % 3) * 2.0)
-		fm.position = center
-		var fish_size := 0.62 + float(fi % 5) * 0.12
-		fm.scale = Vector3.ONE * fish_size
-		uw.add_child(fm)
-		_fish_loops.append({
-			"node": fm, "center": center, "rx": 3.5 + float(fi % 2) * 1.4,
-			"rz": 2.6 + float(fi % 2) * 1.2, "angle": float(fi) * 0.7, "speed": 0.45, "phase": float(fi),
-		})
+		var school := fi % 3
+		var spread := float(fi / 3.0) * 0.85
+		var center := Vector3(13.5 + float(school) * 7.5 + spread, -1.7 - float(school) * 1.4, -1.5 + float(school) * 2.2)
+		var swimmer := ReefFish.new()
+		swimmer.configure(center, 0.78 + float(fi % 5) * 0.09, float(fi) * 1.43)
+		uw.add_child(swimmer)
+		fish.append(swimmer)
+
+	_build_air_vent(uw)
 
 	for j_idx in 2:
 		var jpos := Vector3(42.5 + float(j_idx) * 3.5, -4.6 - float(j_idx) * 0.7, 5.8 + float(j_idx) * 1.4)
@@ -739,21 +786,47 @@ func _build_underwater_reef_and_wreck() -> void:
 	var rb_hull := MeshInstance3D.new()
 	rb_hull.mesh = load("res://assets/models/raft_hull.tres")
 	rb_hull.scale = Vector3(1.18, 1.15, 1.18)
-	rb_hull.material_override = coral_a
+	rb_hull.material_override = load("res://assets/materials/mat_wreck_wood.tres")
 	rescue.add_child(rb_hull)
 	rb_hull.create_convex_collision()
+	for side in [-1.0, 1.0]:
+		_add_solid_box(rescue, "RescueOrangeTrim", Vector3(0.44, 0.75, side * 1.14), Vector3(2.7, 0.12, 0.13), coral_a)
 	_add_solid_box(rescue, "RescueBench", Vector3(0.2, 0.56, 0.0), Vector3(2.8, 0.16, 1.6), load("res://assets/materials/mat_wood_warm.tres"))
 
 	# Distinct Hero Shipwreck Silhouette with wide open framed cargo doorway!
-	var wx := 46.8
-	var wz := 2.0
-	var wy := get_terrain_height(wx, wz)
+	var wx := GameConfig.HERO_WRECK_POS.x
+	var wz := GameConfig.HERO_WRECK_POS.z
+	var wy := _base_terrain_height(wx, wz)
 	var wreck := Node3D.new()
 	wreck.name = "HeroShipwreck"
+	_wreck = wreck
 	wreck.position = Vector3(wx, wy + 2.0, wz)
 	wreck.rotation_degrees = Vector3(5.0, 56.0, -10.0)
 	uw.add_child(wreck)
 	_build_shipwreck_structure(wreck)
+
+
+func _build_air_vent(parent: Node3D) -> void:
+	_vent_source = Vector3(36.2, get_terrain_height(36.2, -1.4) + 0.28, -1.4)
+	var bubble_mat := StandardMaterial3D.new()
+	bubble_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bubble_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bubble_mat.albedo_color = Color(0.60, 0.94, 0.89, 0.42)
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.087
+	mesh.height = 0.174
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	for i in 16:
+		var bubble := MeshInstance3D.new()
+		bubble.mesh = mesh
+		bubble.material_override = bubble_mat
+		bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var start := _vent_source + Vector3(sin(float(i) * 3.0) * 0.20, 0.0, cos(float(i) * 4.0) * 0.24)
+		bubble.position = start + Vector3.UP * (float(i) * 0.32)
+		bubble.scale *= 0.65 + float(i % 5) * 0.13
+		parent.add_child(bubble)
+		_bubbles.append({"node": bubble, "speed": 0.85 + float(i % 4) * 0.13, "ox": start.x, "oy": start.y, "phase": float(i)})
 
 
 func _build_shipwreck_structure(wreck: Node3D) -> void:
@@ -769,6 +842,14 @@ func _build_shipwreck_structure(wreck: Node3D) -> void:
 	hull.material_override = mat_hull
 	wreck.add_child(hull)
 	hull.create_trimesh_collision()
+	# Seat the gapped outer ends in sand and keep the internal swim path intact.
+	for keel_x in [-4.8, 0.0, 4.6]:
+		var above_sand := hull.to_global(Vector3(keel_x, -0.57, 0.0))
+		var sand := get_terrain_height(above_sand.x, above_sand.z)
+		if above_sand.y > sand:
+			var buried := Vector3(above_sand.x, sand - 0.14, above_sand.z)
+			_add_solid_mesh(self, (above_sand + buried) * 0.5,
+				Vector3(2.35, above_sand.y - buried.y + 0.95, 2.15), mat_bay, GouacheMeshes.build_coastal_boulder(2), false)
 
 	_add_solid_box(wreck, "CargoDeck", Vector3(0.2, 0.48, 0.0), Vector3(9.0, 0.28, 2.8), mat_trim)
 	_add_solid_box(wreck, "Wheelhouse", Vector3(3.2, 2.10, 0.0), Vector3(3.6, 2.05, 2.9), mat_hull)
@@ -808,8 +889,8 @@ func _build_shipwreck_structure(wreck: Node3D) -> void:
 	var entrance_light := OmniLight3D.new()
 	entrance_light.position = Vector3(-0.6, 1.25, -1.75)
 	entrance_light.light_color = Color("#E7B775")
-	entrance_light.light_energy = 0.85
-	entrance_light.omni_range = 5.4
+	entrance_light.light_energy = 0.24
+	entrance_light.omni_range = 2.7
 	entrance_light.shadow_enabled = false
 	wreck.add_child(entrance_light)
 
@@ -853,6 +934,7 @@ func _build_shipwreck_core_item(wreck: Node3D) -> void:
 func spawn_default_world_items() -> void:
 	for wi in world_items:
 		if is_instance_valid(wi):
+			_items_root.remove_child(wi)
 			wi.queue_free()
 	world_items.clear()
 
@@ -895,9 +977,9 @@ func spawn_default_world_items() -> void:
 		["co_3", "coconut", 2, Vector3(-12.8, 0.0, -9.4), 50.0],
 		["rb_shore_1", "rubber", 2, Vector3(-3.6, 0.0, 4.0), -1.0],
 		["rb_shore_2", "rubber", 2, Vector3(4.5, 0.0, -4.5), -1.0],
-		["fish_1", "raw_fish", 1, Vector3(11.5, -1.6, 3.2), 35.0],
-		["fish_2", "raw_fish", 1, Vector3(15.5, -2.1, -2.8), 35.0],
-		["fish_3", "raw_fish", 1, Vector3(18.5, -2.5, 4.6), 35.0],
+		["starter_wood", "driftwood", 3, Vector3(-9.8, 0.0, 1.55), -1.0],
+		["starter_stone", "stone", 1, Vector3(-8.25, 0.0, 1.35), -1.0],
+		["starter_fiber", "plant_fiber", 2, Vector3(-7.15, 0.0, 1.76), -1.0],
 		# Destination 1: Shallow Lagoon Rescue Boat (~4.4m)
 		["mod_rescue", "cutter_module", 1, GameConfig.RESCUE_BOAT_POS + Vector3(0.2, 0.65, 0.1), -1.0],
 		["cu_rescue_1", "copper_scrap", 3, GameConfig.RESCUE_BOAT_POS + Vector3(-1.4, -0.3, 1.2), -1.0],
@@ -921,9 +1003,22 @@ func spawn_default_world_items() -> void:
 		_items_root.add_child(it)
 		world_items.append(it)
 
-	var wreck := get_node_or_null("UnderwaterReefAndWreck/HeroShipwreck") as Node3D
-	if wreck != null:
+	_add_starter_fixture("shelter_supplies", "Rương cứu hộ", Vector3(-10.85, 1.33, -2.35), Vector3(1.15, 0.67, 0.77))
+	_add_starter_fixture("shelter_barrel", "Bình nước dự phòng", Vector3(-6.55, 2.14, -4.15), Vector3(0.82, 0.94, 0.82))
+	_add_starter_fixture("pier_crate", "Thùng gỗ trên cầu tàu", Vector3(4.0, 1.32, -0.82), Vector3(0.75, 0.68, 0.75))
+
+	var wreck := _wreck
+	if wreck != null and legacy_route:
 		_build_shipwreck_core_item(wreck)
+	expedition.spawn_loot(_items_root, world_items)
+
+
+func _add_starter_fixture(uid: String, display: String, at: Vector3, size: Vector3) -> void:
+	var fixture := PickupItem.new()
+	fixture.configure_fixture(uid, display, size)
+	fixture.position = at
+	_items_root.add_child(fixture)
+	world_items.append(fixture)
 
 
 func get_surface_height_for_build(x: float, z: float) -> Dictionary:
@@ -993,13 +1088,15 @@ func compute_build_snap(piece_id: String, aim_point: Vector3, yaw_deg: float) ->
 
 func validate_build_placement(piece_id: String, pos: Vector3, yaw_deg: float, diver_pos: Vector3, ignore_uid: String = "") -> Dictionary:
 	# Buildable coastal area on island
-	if pos.x < -22.5 or pos.x > -2.5 or absf(pos.z) > 12.5:
-		return {"ok": false, "reason": "Chỉ xây được trên bãi cát & thềm đảo!"}
-	if get_terrain_height(pos.x, pos.z) < 0.08:
-		return {"ok": false, "reason": "Không thể đặt công trình dưới mặt nước!"}
+	var seabed := get_terrain_height(pos.x, pos.z)
+	if piece_id == "fish_trap":
+		if seabed < -7.0 or seabed > -0.28 or pos.y > -0.18:
+			return {"ok": false, "reason": "Đặt bẫy trên đáy vùng nước nông (0,3–7 m)."}
+	elif seabed < 0.08:
+		return {"ok": false, "reason": "Đặt công trình trên cát hoặc sàn gần bờ."}
 
 	# Avoid blocking existing starter shelter & pier boardwalk
-	if pos.x > -12.5 and pos.x < -0.5 and pos.z > -6.0 and pos.z < 1.5:
+	if piece_id != "fish_trap" and pos.x > -12.5 and pos.x < -0.5 and pos.z > -6.0 and pos.z < 1.5:
 		return {"ok": false, "reason": "Tránh chèn lên cầu tàu & mái trú cũ!"}
 
 	# Reject overlap with player capsule (allow floor/foundation beneath feet when far enough or step aside)
@@ -1214,3 +1311,37 @@ func _add_sloped_ramp(parent: Node3D, a: Vector3, b: Vector3, width_z: float, th
 	col.shape = bs
 	body.add_child(col)
 	parent.add_child(body)
+
+
+func _build_outer_terrain() -> void:
+	var e := GameConfig.WORLD_EDGE
+	for bounds in [Rect2(-e, -e, e - 42.0, e * 2.0), Rect2(85.4, -e, e - 85.4, e * 2.0),
+			Rect2(-42.0, -e, 127.4, e - 44.0), Rect2(-42.0, 42.8, 127.4, e - 42.8)]:
+		_build_terrain_patch(bounds)
+
+
+func _build_terrain_patch(bounds: Rect2) -> void:
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cols := ceili(bounds.size.x / 2.8)
+	var rows := ceili(bounds.size.y / 2.8)
+	for x_index in cols + 1:
+		var x := lerpf(bounds.position.x, bounds.end.x, float(x_index) / cols)
+		for z_index in rows + 1:
+			var z := lerpf(bounds.position.y, bounds.end.y, float(z_index) / rows)
+			var y := get_terrain_height(x, z)
+			mesh.set_color(_terrain_color(x, y, z))
+			mesh.add_vertex(Vector3(x, y, z))
+	var stride := rows + 1
+	for i in cols:
+		for j in rows:
+			var a := i * stride + j
+			for index in [a, a + stride, a + stride + 1, a, a + stride + 1, a + 1]:
+				mesh.add_index(index)
+	mesh.generate_normals()
+	var terrain := MeshInstance3D.new()
+	terrain.name = "ArchipelagoSeabed"
+	terrain.mesh = mesh.commit()
+	terrain.material_override = load("res://assets/materials/mat_terrain.tres")
+	add_child(terrain)
+	terrain.create_trimesh_collision()

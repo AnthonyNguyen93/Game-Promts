@@ -22,12 +22,8 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
-[gui]
-
-theme/custom_font="res://assets/fonts/UiFont-Regular.ttf"
-
 [rendering]
 
 anti_aliasing/quality/msaa_3d=1
-anti_aliasing/quality/msaa_2d=1
+anti_aliasing/quality/msaa_2d=0
 environment/defaults/default_clear_color=Color(0.384314, 0.745098, 0.890196, 1)

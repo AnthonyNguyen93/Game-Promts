@@ -14,6 +14,7 @@ var _respawn_timer: float = 0.0
 var _available: bool = true
 var tower_repaired: bool = false
 var _beacon_mat: ShaderMaterial
+var _highlight: MeshInstance3D
 
 
 func configure_pickup(p_uid: String, p_item_id: String, p_qty: int = 1, p_respawn_s: float = -1.0) -> void:
@@ -26,6 +27,41 @@ func configure_pickup(p_uid: String, p_item_id: String, p_qty: int = 1, p_respaw
 	collision_layer = 8
 	collision_mask = 0
 	_build_item_visual()
+
+
+func configure_fixture(p_uid: String, title: String, size: Vector3) -> void:
+	interact_kind = "fixture"
+	uid = p_uid
+	display_name = title
+	collision_layer = 8
+	collision_mask = 0
+	var hitbox := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	hitbox.shape = shape
+	add_child(hitbox)
+
+
+func set_targeted(targeted: bool) -> void:
+	if interact_kind != "item":
+		return
+	if _highlight == null and targeted:
+		_highlight = MeshInstance3D.new()
+		var ring := TorusMesh.new()
+		ring.inner_radius = 0.41
+		ring.outer_radius = 0.46
+		ring.rings = 16
+		ring.ring_segments = 8
+		_highlight.mesh = ring
+		_highlight.position.y = -0.16
+		var rim := StandardMaterial3D.new()
+		rim.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rim.albedo_color = Color("#99E7CF")
+		_highlight.material_override = rim
+		_highlight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_highlight)
+	if _highlight != null:
+		_highlight.visible = targeted and _available
 
 
 func configure_spring() -> void:
@@ -60,6 +96,9 @@ func is_available() -> bool:
 
 func mark_collected() -> void:
 	_available = false
+	if interact_kind == "fixture":
+		return
+	set_targeted(false)
 	visible = false
 	collision_layer = 0
 	if renewable_respawn_s > 0.0:
@@ -80,6 +119,8 @@ func get_prompt_text() -> String:
 	match interact_kind:
 		"spring":
 			return "[E] Uống nước suối mát"
+		"fixture":
+			return "[E] Kiểm tra %s" % display_name
 		"signal_tower":
 			if tower_repaired:
 				return "Trạm phát tín hiệu đang hoạt động"

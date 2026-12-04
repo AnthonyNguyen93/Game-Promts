@@ -134,7 +134,7 @@ static func _is_valid_save_dict(val: Variant) -> bool:
 	var d := val as Dictionary
 	if d.get("version") != 2 or not _is_position(d.get("pos")):
 		return false
-	if not _is_inventory(d.get("bag"), GameConfig.BAG_SLOT_COUNT) or not _is_inventory(d.get("chest", []), GameConfig.CHEST_SLOT_COUNT):
+	if not _is_inventory(d.get("bag"), GameConfig.BAG_SLOT_COUNT) or not _is_inventory(d.get("chest", []), GameConfig.LARGE_CHEST_SLOT_COUNT):
 		return false
 	var survival = d.get("survival")
 	if not (survival is Dictionary) or not (d.get("unlocked_gear", {}) is Dictionary):
@@ -145,7 +145,7 @@ static func _is_valid_save_dict(val: Variant) -> bool:
 	for key in ["yaw", "pitch", "equipped_slot"]:
 		if not _is_number(d.get(key, 0.0)):
 			return false
-	for key in ["torch_lit", "wreck_hatch_cut", "signal_repaired"]:
+	for key in ["torch_lit", "wreck_hatch_cut", "signal_repaired", "expedition_enabled"]:
 		if not (d.get(key, false) is bool):
 			return false
 	var pieces = d.get("placed_pieces", [])
@@ -163,6 +163,38 @@ static func _is_valid_save_dict(val: Variant) -> bool:
 		for key in ["yaw", "water_stored", "water_prog"]:
 			if not _is_number(piece.get(key, 0.0)):
 				return false
+	return _is_expedition(d.get("expedition", {}))
+
+
+static func _is_expedition(value: Variant) -> bool:
+	if not value is Dictionary:
+		return false
+	var data := value as Dictionary
+	for key in ["thermal_open", "return_open", "piloting"]:
+		if not data.get(key, false) is bool:
+			return false
+	for key in ["clock", "raft_yaw"]:
+		if not _is_number(data.get(key, 0.0)):
+			return false
+	if not _is_position(data.get("raft_position", [0, 0, 0])) or not _is_inventory(data.get("cargo", []), GameConfig.RAFT_SLOT_COUNT):
+		return false
+	if not data.get("charts", {}) is Dictionary or not data.get("nodes", {}) is Dictionary:
+		return false
+	for node in data.get("nodes", {}).values():
+		if not node is Array or node.size() != 2 or not _is_number(node[0]) or not _is_number(node[1]):
+			return false
+	for key in ["explored", "buoys", "caches"]:
+		if not data.get(key, []) is Array:
+			return false
+	for cell in data.get("explored", []):
+		if not cell is Array or cell.size() != 2 or not _is_number(cell[0]) or not _is_number(cell[1]):
+			return false
+	for point in data.get("buoys", []):
+		if not _is_position(point):
+			return false
+	for cache in data.get("caches", []):
+		if not cache is Dictionary or not _is_position(cache.get("at")) or not _is_inventory(cache.get("items"), GameConfig.BAG_SLOT_COUNT):
+			return false
 	return true
 
 

@@ -4,7 +4,7 @@ Game Godot `4.7.2.stable.official` góc nhìn thứ nhất. Sinh tồn trên đ�
 
 ## Chơi trên trình duyệt
 
-Mở bản chơi thử trên máy tính bằng tài khoản ChatGPT có quyền truy cập. [Chơi Vực Xanh](https://vuc-xanh-playtest.kh-ng-gian-l-1577.chatgpt.site/)
+Mở bản quần đảo mới từ preview Cloud được cấp trong phiên hoặc từ gói audit qua HTTP. Bản đã xuất bản trên Site riêng vẫn là bản trước đợt quần đảo. [Chơi Vực Xanh trên Site](https://vuc-xanh-playtest.kh-ng-gian-l-1577.chatgpt.site/)
 
 ## Dựng bản web từ mã nguồn
 
@@ -29,17 +29,22 @@ Khi cập nhật link chơi thử, đóng gói đầu ra của script thành th�
 ## Play Guide & Progression Loop
 1. **Controls:**
    - `W A S D`: Walk on island/house/pier; 3D swim toward look direction underwater
-   - `Mouse`: Free first-person look (`Esc` pauses / releases cursor)
+   - Chuột để nhìn. Nếu trình duyệt chặn khóa con trỏ, giữ chuột phải kéo hoặc dùng bốn phím mũi tên. Phím `P` thử khóa lại con trỏ.
    - `Shift`: Sprint / Fast swim · `Space` / `Ctrl`: Jump or ascend / descend
    - `E`: Pick up items, drink at NW Freshwater Spring, open Chest/Campfire/Workbench, collect Water Collector, pump O₂ at Air Pump, cut Wreck Hatch, or repair Hilltop Signal Tower
-   - `1`: Tay không · `2` / `F`: Đèn lặn · `3`: Ăn nhanh · `4`: Uống nhanh · `5`: Máy cắt · `6` / `B`: Xây dựng
-   - Trong chế độ xây: lăn chuột đổi mẫu, `R` xoay, chuột trái đặt, chuột phải hoặc `Esc` hủy. Khi đứng ngoài chế độ xây, nhìn vào công trình rồi bấm `V` để di dời hoặc `X` để tháo.
-   - `Tab` / `I`: Bag, Chest Transfers & Recipe Crafting · `F5`: Quick Save
-2. **Recommended Progression:**
-   - **Starter Camp:** Gather driftwood, stone, plant fiber, and coconuts on the sandy beach (plus fresh water at the NW **Suối nước ngọt**). Press `[B]` to build a walkable **Foundation, Floor, Walls, Passable Doorway, Roof, and Stairs**, plus **Chest**, **Campfire**, and **Rainwater Collector**.
-   - **Shallow Salvage (Lagoon Rescue Boat ~4.4m):** Swim down the pier into the turquoise lagoon toward the orange **Rescue Boat** to collect `Mô-đun cắt`, `Mảnh đồng`, and `Cao su`.
-   - **Home Upgrades:** Build a **Workbench** & **Manual Air Pump** (`Trạm bơm khí tay` refills tank O₂ separately from surfacing breath hold). Craft the **Dive Cutter `[5]`**, **Upgraded O₂ Tank**, **Fins**, **Cargo Pack**, and **High-Output Torch**.
-   - **Deep Reef & Shipwreck (~8–10m):** Swim through the coral-framed **Reef Arch** to the **Hero Shipwreck**, cut open the locked steel **Cargo Hatch** using **Dive Cutter `[5]`**, retrieve `Lõi tín hiệu`, and repair the **Signal Tower** on the west ridge (with free exploration and building afterward).
+   - `1`: Tay không, bơi sát cá và bấm chuột trái để vồ · `2`: Cầm đèn · `F` hoặc chuột trái khi cầm đèn: Bật/tắt · `3`: Ăn nhanh · `4`: Uống nhanh · `5`: Máy cắt · `6` / `B`: Xây dựng
+   - Trong chế độ xây: bấm nút hoặc cuộn để chọn mẫu, `R` xoay, chuột trái đặt. Kéo chuột phải để nhìn, bấm chuột phải hoặc `Esc` để hủy. Khi đứng ngoài chế độ xây, nhìn vào công trình rồi bấm `V` để di dời hoặc `X` để tháo.
+   - `Tab` / `I` mở túi. Khi mở túi hoặc trạm, mô phỏng tạm dừng. Đóng bằng `Tab`, `Esc` hoặc nút Đóng. Lưu bằng `F5` hoặc nút trong menu tạm dừng.
+   - `7` / `8` / `9` / `0` trang bị rìu, cuốc, lao cá, dao lặn. Ngắm rồi bấm chuột trái để đánh. Bản nâng cấp tự thay vào ô dụng cụ cũ.
+   - `M` mở bản đồ. `G` đặt phao khi lặn. `N` ngủ dưới mái vào ban đêm. Trên bè, `W/S` tiến/lùi, `A/D` lái, `E` lên/xuống và `K` mở khoang hàng.
+2. **Tuyến quần đảo trong ván mới**
+   - **Bờ đảo.** Gom gỗ trôi và đá cuội để chế rìu/cuốc ngay trong túi. Chặt bụi cọ lấy sợi dừa, đập đá lấy đá lửa. Dựng nền, rương và bếp. Có thể uống nước tại suối Tây Bắc.
+   - **Đầm phá 0–10 m.** Từ cầu tàu đến thuyền cứu hộ, lấy mô-đun cắt, đồng và cao su. Dựng bàn chế tạo và trạm bơm. Mặt nước hồi hơi thở, còn khí nén cần trạm bơm hoặc cột bọt dưới biển.
+   - **Hai đảo phụ và Rạn Ngoài 10–25 m.** Chế bè ở bàn chế tạo. Đọc nhật ký ở Đảo Đông Bắc và lấy gỗ cứng, sắt. Đọc bản vẽ ở Đảo Đá Nam để mở chân vịt, balo và bình lớn. Rạn Ngoài có đồng, thạch anh, san hô và cột bọt khí. Cá săn mồi khó phát hiện bạn hơn khi tắt đèn hoặc núp sau đá.
+   - **Tàu Hàng 25–42 m.** Chế máy cắt nhiệt, nạp đầy bình và mang đèn. Cắt cửa ở đầu nam, thu pin, linh kiện và bản vẽ chịu áp suất. Mở chốt thoát ở đầu bắc từ bên trong.
+   - **Hang Ngầm dưới 42 m.** Dùng bàn nghiên cứu chế đồ chịu áp suất. Mang theo phao và đèn, dùng cuốc hợp kim nếu muốn khai thác Titan. Mang Lõi tín hiệu từ nhánh phải về tháp trên đảo chính. Sau khi sửa tháp, có thể tiếp tục xây dựng và khám phá.
+
+Kho căn cứ mở rộng từ 18 lên 36 ô khi dựng Kho đồ lớn. Khoang bè có 8 ô riêng. Túi đồ rơi có dấu trên bản đồ, còn trang bị đã chế và vật phẩm nhiệm vụ vẫn theo người chơi. Save v2 cũ giữ tuyến lấy lõi trong tàu đắm ven bờ. Chọn **Chơi mới** để bắt đầu tuyến lấy lõi trong hang.
 
 ## Verified Route Collision Fixes (`tests/collision_repro_test.gd` & `tests/full_game_suite_test.gd`)
 Reproduced and resolved the baseline pass-through and doorway/stair blockers before expansion:
@@ -51,11 +56,13 @@ Reproduced and resolved the baseline pass-through and doorway/stair blockers bef
 
 ## Automated Verification Results (Godot 4.7.2)
 - `tests/collision_repro_test.gd`: **22/22 PASS** (exits non-zero on any pass-through/blocker defect; verified with `--inject-defect` failure-injection proof -> **15 passed / 2 failed, EXIT_CODE=1**)
-- `tests/route_smoke_test.gd`: **10/10 PASS** (tay và công cụ bên phải, hotbar ở giữa, cầu tàu, HUD khi lặn, cửa tàu đắm)
+- `tests/route_smoke_test.gd`: **13/13 PASS** (tay và công cụ bên phải, hotbar ở giữa, cầu tàu, HUD khi lặn, cửa tàu đắm)
 - `tests/full_game_suite_test.gd`: **34/34 PASS** (inventory weight/transfers, cancel/dismantle/relocate safety, station loop, save/reload house + chest + station reuse, locked/opened hatch collisions, and Signal Tower completion)
 - `tests/save_isolation_test.gd`: **24/24 PASS** (cách ly save, fallback bản sao lưu, tọa độ và phiên bản sai, bật lại autosave khi chơi mới)
+- `tests/playtest_regression_test.gd`: **14/14 PASS** (tạm dừng túi đồ, mẫu xây và toast, vồ cá, sứa, cột bọt, rương cứu hộ và lưu từ Pause).
+- `tests/expedition_test.gd`: **42/42 PASS** (ván mới, khai thác chủ động, khoảng cách trạm, kho bè, bản vẽ, hai cửa tàu hàng, đồ chịu áp suất, túi thu hồi và save v2 cũ).
 - `tests/windowed_verify_test.gd` (Windowed Forward+ Vulkan GPU `1280×720`, `NVIDIA GeForce GTX 1050 Ti`): **17/17 PASS** (renders valid `1280×720` viewport, real `continue_saved_game()` reload, chest/station reuse, pier swim-to-shore, modular house & wreck hatch collision)
-- *Note on Playtime:* Full 2–3 hour human playtest pacing and live manual play session have not yet been executed; all progression, pacing constants (`HUNGER_DRAIN_PER_SEC`, `THIRST_DRAIN_PER_SEC`, `COLLECTOR_BOTTLE_INTERVAL_SECONDS`), and full-loop transitions were verified deterministically via headless & automated windowed GPU runs.
+- Mốc 2–3 giờ là mục tiêu thiết kế. Chưa đo bằng một lượt chơi trọn tuyến trên bản quần đảo.
 
 ## Xuất bản Windows
 

@@ -9,6 +9,21 @@ const WALL_HEIGHT_METERS := 2.20
 const MAX_BAG_WEIGHT_KG_BASE := 20.0
 const MAX_BAG_WEIGHT_KG_UPGRADED := 32.0
 const CHEST_SLOT_COUNT := 18
+const LARGE_CHEST_SLOT_COUNT := 36
+const RAFT_SLOT_COUNT := 8
+const WORLD_EDGE := 225.0
+const NORTHEAST_ISLAND := Vector2(112.0, -63.0)
+const SOUTH_ISLAND := Vector2(21.0, 145.0)
+const OUTER_REEF := Vector2(95.0, 26.0)
+const OFFSHORE_WRECK := Vector3(131.0, -33.0, 23.0)
+const DEEP_CAVE := Vector3(169.0, -48.0, 45.0)
+const DAY_SECONDS := 960.0
+const CRAFT_REACH := 4.8
+const TOOL_SLOTS := {6: "stone_axe", 7: "stone_pick", 8: "fish_spear", 9: "dive_knife"}
+const GEAR_NAMES := {
+	"stone_axe": "Rìu đá", "iron_axe": "Rìu sắt", "stone_pick": "Cuốc đá",
+	"alloy_pick": "Cuốc hợp kim", "fish_spear": "Lao cá", "dive_knife": "Dao lặn"
+}
 const BAG_SLOT_COUNT := 14
 
 # Survival & Pacing (targeted for 2-3 hour exploration + shelter within 15-25 min)
@@ -34,6 +49,16 @@ const RESCUE_BOAT_POS := Vector3(23.5, -4.4, -4.5)
 const HERO_WRECK_POS := Vector3(46.8, -7.4, 2.0)
 
 const ITEMS := {
+	"hardwood": {"name": "Gỗ cứng", "weight_kg": 0.7, "max_stack": 12, "kind": "resource", "icon": "icon_wood"},
+	"resin": {"name": "Nhựa cây", "weight_kg": 0.3, "max_stack": 10, "kind": "resource", "icon": "icon_coral"},
+	"flint": {"name": "Đá lửa", "weight_kg": 0.4, "max_stack": 10, "kind": "resource", "icon": "icon_stone"},
+	"iron_scrap": {"name": "Sắt tái chế", "weight_kg": 0.9, "max_stack": 10, "kind": "resource", "icon": "icon_copper"},
+	"titanium": {"name": "Quặng Titan", "weight_kg": 1.2, "max_stack": 8, "kind": "resource", "icon": "icon_quartz"},
+	"deep_crystal": {"name": "Tinh thể sâu", "weight_kg": 0.8, "max_stack": 8, "kind": "resource", "icon": "icon_quartz"},
+	"battery": {"name": "Pin kín nước", "weight_kg": 0.6, "max_stack": 8, "kind": "resource", "icon": "icon_module"},
+	"components": {"name": "Linh kiện tàu", "weight_kg": 0.8, "max_stack": 8, "kind": "resource", "icon": "icon_module"},
+	"nav_buoy": {"name": "Phao dẫn đường", "weight_kg": 0.5, "max_stack": 8, "kind": "resource", "icon": "icon_rubber"},
+	"roast_coconut": {"name": "Dừa nướng", "weight_kg": 0.7, "max_stack": 6, "kind": "food", "hunger": 24.0, "icon": "icon_coconut"},
 	"driftwood": {"name": "Gỗ trôi", "weight_kg": 0.8, "max_stack": 12, "kind": "resource", "icon": "icon_wood"},
 	"stone": {"name": "Đá cuội", "weight_kg": 1.2, "max_stack": 10, "kind": "resource", "icon": "icon_stone"},
 	"plant_fiber": {"name": "Sợi dừa", "weight_kg": 0.25, "max_stack": 20, "kind": "resource", "icon": "icon_fiber"},
@@ -51,10 +76,13 @@ const ITEMS := {
 
 const BUILD_ORDER := [
 	"foundation", "floor", "wall", "doorway", "roof", "stairs",
-	"chest", "campfire", "workbench", "water_collector", "air_pump"
+	"chest", "campfire", "workbench", "water_collector", "air_pump", "research", "fish_trap", "large_chest"
 ]
 
 const BUILD_PIECES := {
+	"research": {"name": "Bàn nghiên cứu", "category": "station", "cost": {"driftwood": 4, "copper_scrap": 1, "quartz_crystal": 1}},
+	"fish_trap": {"name": "Bẫy cá", "category": "station", "cost": {"driftwood": 2, "plant_fiber": 3}},
+	"large_chest": {"name": "Kho đồ lớn", "category": "station", "cost": {"hardwood": 3, "iron_scrap": 2}},
 	"foundation": {"name": "Nền gỗ", "category": "structure", "cost": {"driftwood": 3, "stone": 1}},
 	"floor": {"name": "Sàn gỗ", "category": "structure", "cost": {"driftwood": 2}},
 	"wall": {"name": "Tường gỗ", "category": "structure", "cost": {"driftwood": 2, "plant_fiber": 1}},
@@ -69,6 +97,18 @@ const BUILD_PIECES := {
 }
 
 const RECIPES := {
+	"craft_stone_axe": {"name": "Rìu đá", "station": "bag", "kind": "gear", "gear_id": "stone_axe", "ingredients": {"driftwood": 1, "stone": 1}, "icon": "icon_axe", "tier": 1, "benefit": "Trang bị [7]. Chặt gỗ và bụi cọ, lấy sợi dừa."},
+	"craft_stone_pick": {"name": "Cuốc đá", "station": "bag", "kind": "gear", "gear_id": "stone_pick", "ingredients": {"driftwood": 1, "stone": 1}, "icon": "icon_pick", "tier": 1, "benefit": "Trang bị [8]. Khai thác đá, đồng và thạch anh."},
+	"craft_fish_spear": {"name": "Lao bắt cá", "station": "workbench", "kind": "gear", "gear_id": "fish_spear", "ingredients": {"driftwood": 2, "flint": 1, "plant_fiber": 1}, "icon": "icon_spear", "tier": 2, "benefit": "Trang bị [9]. Tăng tầm bắt cá lên 3,7 m."},
+	"craft_dive_knife": {"name": "Dao lặn", "station": "workbench", "kind": "gear", "gear_id": "dive_knife", "ingredients": {"flint": 1, "copper_scrap": 1, "plant_fiber": 1}, "icon": "icon_knife", "tier": 2, "benefit": "Trang bị [0]. Cắt rong, san hô và xua cá săn mồi."},
+	"craft_raft": {"name": "Bè buồm", "station": "workbench", "kind": "gear", "gear_id": "sail_raft", "ingredients": {"driftwood": 5, "plant_fiber": 3, "rubber": 1}, "icon": "icon_wood", "tier": 2, "benefit": "Hạ bè ở cầu tàu. [E] lên/lái hoặc xuống bè, [K] mở khoang đồ khi lái."},
+	"craft_iron_axe": {"name": "Rìu sắt", "station": "workbench", "kind": "gear", "gear_id": "iron_axe", "ingredients": {"hardwood": 2, "iron_scrap": 2, "resin": 1}, "icon": "icon_axe", "tier": 3, "requires_gear": "stone_axe", "benefit": "Tự thay rìu đá ở ô [7]. Gõ mạnh hơn và khai thác gỗ già."},
+	"craft_alloy_pick": {"name": "Cuốc hợp kim", "station": "workbench", "kind": "gear", "gear_id": "alloy_pick", "ingredients": {"hardwood": 2, "iron_scrap": 2, "quartz_crystal": 1}, "icon": "icon_pick", "tier": 3, "requires_gear": "stone_pick", "benefit": "Tự thay cuốc đá ở ô [8]. Khai thác quặng Titan."},
+	"craft_thermal_cutter": {"name": "Máy cắt nhiệt", "station": "workbench", "kind": "gear", "gear_id": "thermal_cutter", "ingredients": {"iron_scrap": 2, "copper_scrap": 2, "quartz_crystal": 1}, "icon": "icon_cutter", "tier": 3, "requires_gear": "dive_cutter", "benefit": "Nâng máy cắt [5] để mở được khoang tàu hàng ngoài rạn."},
+	"craft_deep_suit": {"name": "Đồ chịu áp suất sâu", "station": "research", "kind": "gear", "gear_id": "deep_suit", "ingredients": {"components": 2, "battery": 1, "rubber": 2}, "icon": "icon_o2", "tier": 4, "blueprint": "pressure_blueprint", "benefit": "Vô hiệu hóa sát thương áp suất dưới 42 m."},
+	"craft_buoy": {"name": "Phao dẫn đường ×2", "station": "bag", "kind": "item", "out_id": "nav_buoy", "out_qty": 2, "ingredients": {"rubber": 1, "plant_fiber": 1}, "icon": "icon_rubber", "tier": 4, "benefit": "[G] đặt phao tại chỗ. Xem phao trên bản đồ [M]."},
+	"roast_coconut": {"name": "Dừa nướng", "station": "campfire", "kind": "item", "out_id": "roast_coconut", "out_qty": 1, "ingredients": {"coconut": 1, "driftwood": 1}, "icon": "icon_coconut", "tier": 1, "benefit": "Một phần thức ăn dùng nút [3]."},
+	"craft_trim_ballast": {"name": "Đai lặn ổn định", "station": "research", "kind": "gear", "gear_id": "trim_ballast", "ingredients": {"titanium": 2, "resin": 1, "deep_crystal": 1}, "icon": "icon_fins", "tier": 4, "benefit": "Giảm 15% mức tiêu thụ khí khi lặn."},
 	"cook_fish": {
 		"name": "Cá nướng", "station": "campfire", "kind": "item", "out_id": "cooked_fish", "out_qty": 1,
 		"ingredients": {"raw_fish": 1, "driftwood": 1}, "icon": "icon_cooked_fish",
@@ -82,15 +122,15 @@ const RECIPES := {
 		"ingredients": {"cutter_module": 1, "copper_scrap": 2, "quartz_crystal": 1}, "icon": "icon_cutter",
 	},
 	"craft_tank_mk2": {
-		"name": "Bình khí lớn (+O₂)", "station": "workbench", "kind": "gear", "gear_id": "tank_o2_mk2",
+		"name": "Bình khí lớn (+O2)", "station": "workbench", "kind": "gear", "gear_id": "tank_o2_mk2", "tier": 3, "blueprint": "observatory_blueprint",
 		"ingredients": {"copper_scrap": 3, "rubber": 2}, "icon": "icon_o2",
 	},
 	"craft_dive_fins": {
-		"name": "Chân vịt lặn nhanh", "station": "workbench", "kind": "gear", "gear_id": "dive_fins",
+		"name": "Chân vịt lặn nhanh", "station": "workbench", "kind": "gear", "gear_id": "dive_fins", "tier": 2, "blueprint": "observatory_blueprint",
 		"ingredients": {"rubber": 2, "plant_fiber": 3}, "icon": "icon_fins",
 	},
 	"craft_cargo_pack": {
-		"name": "Balo mở rộng (+12 kg)", "station": "workbench", "kind": "gear", "gear_id": "cargo_pack",
+		"name": "Balo mở rộng (+12 kg)", "station": "workbench", "kind": "gear", "gear_id": "cargo_pack", "tier": 3, "blueprint": "observatory_blueprint",
 		"ingredients": {"plant_fiber": 4, "rubber": 2}, "icon": "icon_bag",
 	},
 	"craft_torch_mk2": {

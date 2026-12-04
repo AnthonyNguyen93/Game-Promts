@@ -24,7 +24,7 @@ func get_max_total_o2_seconds() -> float:
 	return max_tank_air_seconds + GameConfig.BREATH_HOLD_MAX_SECONDS
 
 
-func step(dt: float, p_submerged: bool, p_depth_m: float, bag_drink_count: int) -> void:
+func step(dt: float, p_submerged: bool, p_depth_m: float, bag_drink_count: int, air_multiplier: float = 1.0) -> void:
 	if dt <= 0.0:
 		return
 	simulation_time_seconds += dt
@@ -46,7 +46,7 @@ func step(dt: float, p_submerged: bool, p_depth_m: float, bag_drink_count: int) 
 	# - Surfacing restores BREATH HOLD ONLY (lungs), NOT the pressurized air tank!
 	# - Pressurized air tank refills ONLY at an Air Pump station.
 	if submerged:
-		var use_rate := air_use_per_second_at_depth(depth_meters) * dt
+		var use_rate := air_use_per_second_at_depth(depth_meters) * dt * air_multiplier
 		if tank_air_seconds > 0.0:
 			var from_tank := minf(tank_air_seconds, use_rate)
 			tank_air_seconds -= from_tank
@@ -61,6 +61,14 @@ func step(dt: float, p_submerged: bool, p_depth_m: float, bag_drink_count: int) 
 			health = minf(GameConfig.MAX_HEALTH, health + 1.2 * dt)
 
 	low_water_guide_active = (thirst < 32.0 and bag_drink_count == 0)
+
+
+func receive_vent_air(seconds: float) -> bool:
+	var air_missing := max_tank_air_seconds - tank_air_seconds
+	if air_missing < 8.0:
+		return false
+	tank_air_seconds += minf(air_missing, seconds)
+	return true
 
 
 func refill_air_tank() -> void:

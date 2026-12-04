@@ -9,6 +9,7 @@ signal interacted(piece: PlacedPiece)
 var piece_id: String = "foundation"
 var uid: String = ""
 var grid_yaw_deg: float = 0.0
+var _preview_material: Material
 
 # Functional station runtime state (persisted via SaveManager)
 var water_stored: int = 0
@@ -31,6 +32,25 @@ func configure(p_piece_id: String, p_uid: String = "", p_water_stored: int = 0, 
 	_build_visual_and_collision()
 
 
+func configure_preview(id: String, material: Material) -> void:
+	piece_id = id
+	_preview_material = material
+	collision_layer = 0
+	collision_mask = 0
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	_build_visual_and_collision()
+	for child in get_children():
+		if child is MeshInstance3D:
+			child.material_override = material
+			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			# Ramp shapes and station lights belong only to placed pieces.
+			remove_child(child)
+			child.queue_free()
+
+
 func is_station() -> bool:
 	return String(GameConfig.BUILD_PIECES.get(piece_id, {}).get("category", "")) == "station"
 
@@ -39,6 +59,12 @@ func get_prompt_text() -> String:
 	match piece_id:
 		"chest":
 			return "[E] Mở Rương đồ  ·  [V] Dời  [X] Tháo"
+		"large_chest":
+			return "[E] Mở Kho đồ lớn  ·  [V] Dời  [X] Tháo"
+		"research":
+			return "[E] Xem bản vẽ tại Bàn nghiên cứu"
+		"fish_trap":
+			return "[E] Kiểm tra bẫy cá (%d/3)" % water_stored
 		"campfire":
 			return "[E] Dùng Bếp lửa  ·  [V] Dời  [X] Tháo"
 		"workbench":
@@ -48,20 +74,21 @@ func get_prompt_text() -> String:
 				return "[E] Lấy Nước sạch (%d/%d)  ·  [V] Dời  [X] Tháo" % [water_stored, GameConfig.COLLECTOR_MAX_BOTTLES]
 			return "Bồn đang hứng nước (%d%%)  ·  [V] Dời  [X] Tháo" % roundi(water_progress / GameConfig.COLLECTOR_BOTTLE_INTERVAL_SECONDS * 100.0)
 		"air_pump":
-			return "[E] Bơm đầy bình khí O₂  ·  [V] Dời  [X] Tháo"
+			return "[E] Bơm đầy bình khí O2  ·  [V] Dời  [X] Tháo"
 		_:
 			var pname := String(GameConfig.BUILD_PIECES.get(piece_id, {}).get("name", piece_id))
 			return "%s  ·  [V] Dời  [X] Tháo" % pname
 
 
 func step_simulation(dt: float) -> void:
-	if piece_id != "water_collector" or dt <= 0.0:
+	if piece_id not in ["water_collector", "fish_trap"] or dt <= 0.0:
 		return
+	var interval := 85.0 if piece_id == "fish_trap" else GameConfig.COLLECTOR_BOTTLE_INTERVAL_SECONDS
 	if water_stored >= GameConfig.COLLECTOR_MAX_BOTTLES:
 		return
 	water_progress += dt
-	while water_progress >= GameConfig.COLLECTOR_BOTTLE_INTERVAL_SECONDS and water_stored < GameConfig.COLLECTOR_MAX_BOTTLES:
-		water_progress -= GameConfig.COLLECTOR_BOTTLE_INTERVAL_SECONDS
+	while water_progress >= interval and water_stored < GameConfig.COLLECTOR_MAX_BOTTLES:
+		water_progress -= interval
 		water_stored += 1
 
 
@@ -148,6 +175,18 @@ func _build_visual_and_collision() -> void:
 			_add_part(Vector3(0.0, 0.46, 0.35), Vector3(0.20, 0.14, 0.06), mat_lantern, false)
 			for brace_x in [-0.37, 0.37]:
 				_add_part(Vector3(brace_x, 0.25, 0.345), Vector3(0.085, 0.44, 0.035), mat_dark, false)
+		"large_chest":
+			_add_part(Vector3(0, 0.40, 0), Vector3(1.50, 0.79, 0.84), mat_dark, true)
+			_add_part(Vector3(0, 0.79, 0), Vector3(1.55, 0.17, 0.90), mat_warm, false)
+			for band in [-0.47, 0.47]:
+				_add_part(Vector3(band, 0.45, 0.44), Vector3(0.13, 0.76, 0.045), mat_barrel, false)
+			_add_part(Vector3(0, 0.67, 0.45), Vector3(0.19, 0.15, 0.07), mat_lantern, false)
+		"fish_trap":
+			_add_part(Vector3(0.0, 0.18, 0.0), Vector3(0.70, 0.31, 0.9), mat_dark, true, 0.0, true)
+			for k in 6:
+				var a := float(k) * TAU / 6.0
+				_add_part(Vector3(cos(a) * 0.39, 0.17, sin(a) * 0.43), Vector3(0.08, 0.34, 0.08), mat_warm, false)
+			_add_part(Vector3(0.0, 0.32, 0.0), Vector3(0.72, 0.065, 0.92), mat_planks, false)
 		"campfire":
 			for k in 6:
 				var a := float(k) * TAU / 6.0
@@ -163,7 +202,7 @@ func _build_visual_and_collision() -> void:
 			light.omni_range = 3.8
 			light.shadow_enabled = false
 			add_child(light)
-		"workbench":
+		"workbench", "research":
 			_add_part(Vector3(0.0, 0.86, 0.0), Vector3(1.56, 0.14, 0.86), mat_warm, true)
 			for lx in [-0.64, 0.64]:
 				for lz in [-0.30, 0.30]:
@@ -172,6 +211,9 @@ func _build_visual_and_collision() -> void:
 			_add_part(Vector3(-0.35, 0.98, 0.0), Vector3(0.32, 0.08, 0.24), mat_barrel, false)
 			_add_part(Vector3(0.22, 0.96, -0.04), Vector3(0.39, 0.055, 0.08), mat_stone, false)
 			_add_part(Vector3(0.38, 1.03, -0.04), Vector3(0.11, 0.10, 0.13), mat_warm, false)
+			if piece_id == "research":
+				_add_part(Vector3(0.06, 0.96, 0.19), Vector3(0.50, 0.036, 0.32), mat_canvas, false)
+				_add_part(Vector3(-0.5, 1.11, -0.2), Vector3(0.19, 0.37, 0.19), mat_lantern, false)
 		"water_collector":
 			_add_part(Vector3(0.0, 0.36, 0.0), Vector3(0.84, 0.72, 0.84), mat_dark, true)
 			_add_cyl(Vector3(0.0, 1.12, 0.0), 0.38, 0.86, mat_barrel, true)
@@ -212,7 +254,7 @@ func _add_part(pos: Vector3, size: Vector3, mat: Material, with_col: bool, rot_x
 		mi.rotation.x = rot_x
 		mi.material_override = mat
 		add_child(mi)
-	if with_col:
+	if with_col and _preview_material == null:
 		var col := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
 		bs.size = size
@@ -233,7 +275,7 @@ func _add_cyl(pos: Vector3, radius: float, height: float, mat: Material, with_co
 	mi.position = pos
 	mi.material_override = mat
 	add_child(mi)
-	if with_col:
+	if with_col and _preview_material == null:
 		var col := CollisionShape3D.new()
 		var cs := CylinderShape3D.new()
 		cs.radius = radius

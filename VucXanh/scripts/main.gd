@@ -22,6 +22,11 @@ func _ready() -> void:
 	add_child(hud)
 	hud.bind_diver(diver)
 
+	var sounds := GameSound.new()
+	add_child(sounds)
+	diver.sound_cue.connect(sounds.play)
+	hud.danger_cue.connect(func(): sounds.play("danger"))
+
 	diver.state_changed.connect(_on_diver_state_changed)
 	diver.pause_toggled.connect(func(paused: bool): hud.set_pause_visible(paused))
 	diver.modal_requested.connect(func(tab_id: String): hud.open_modal(tab_id))
@@ -29,7 +34,7 @@ func _ready() -> void:
 	diver.save_requested.connect(_on_save_requested)
 	diver.victory_triggered.connect(func(): hud.show_victory_screen())
 	world.wreck_entrance_reached.connect(func():
-		hud.show_toast("Đã tiếp cận cửa khoang tàu đắm!", 4.5)
+		hud.show_toast("Tàu đắm ven bờ · Tìm đường vào qua vòm đá.", 4.5)
 	)
 
 	hud.resume_requested.connect(func(): diver.set_paused(false))
@@ -47,7 +52,10 @@ func start_new_game() -> void:
 	diver.autosave_enabled = true
 	diver.set_paused(false)
 	hud.hide_title_screen()
+	diver.set_modal_open(false)
 	world.clear_placed_pieces()
+	world.legacy_route = false
+	world.expedition.reset()
 	world.spawn_default_world_items()
 	if world.wreck_hatch != null:
 		world.wreck_hatch.set_cut_open(false)
@@ -95,4 +103,4 @@ func _on_save_requested(is_auto: bool) -> void:
 
 func _on_diver_state_changed(st: Dictionary) -> void:
 	hud.apply_state(st)
-	world.update_atmosphere(bool(st.get("submerged", false)), float(st.get("depth_m", 0.0)))
+	world.update_atmosphere(bool(st.get("submerged", false)), float(st.get("depth_m", 0.0)), diver.head_pivot.global_position)

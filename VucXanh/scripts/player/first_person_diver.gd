@@ -14,6 +14,7 @@ signal status_toast(msg: String)
 signal save_requested(is_auto: bool)
 signal restart_requested
 signal victory_triggered
+signal sound_cue(cue: String)
 
 const WALK_SPEED := 5.5
 const SPRINT_SPEED := 8.0
@@ -23,6 +24,7 @@ const SWIM_SPEED_BASE := 5.6
 const FAST_SWIM_BASE := 7.8
 const BUILD_REACH_METERS := 6.2
 const INTERACT_REACH_METERS := 4.4
+const FISH_REACH_METERS := 1.95
 
 var world_ref: IslandReefWorld
 var head_pivot: Node3D
@@ -60,7 +62,15 @@ var build_preview_pos: Vector3 = Vector3.ZERO
 var build_preview_valid: bool = false
 var build_preview_reason: String = ""
 var _relocate_backup: Dictionary = {} # non-empty when relocating existing piece
-var _ghost_mesh: MeshInstance3D
+var _ghost: PlacedPiece
+var _web_pointer_lock: JavaScriptObject
+var _look_drag := false
+var _look_drag_distance := 0.0
+var _catch_cooldown := 0.0
+var strike_time := 0.0
+var recovery_cache: ExpeditionMarker
+var _sting_push := Vector3.ZERO
+var _step_distance := 0.0
 var _ghost_mat: StandardMaterial3D
 
 var current_target: Node = null
@@ -87,16 +97,20 @@ func _ready() -> void:
 	_ensure_input_actions()
 	_build_rig()
 	_build_ghost_preview()
-	if DisplayServer.get_name() != "headless":
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_setup_web_pointer_lock()
 
 
 func _ensure_input_actions() -> void:
 	var bindings := {
-		"move_forward": [KEY_W, KEY_UP],
-		"move_back": [KEY_S, KEY_DOWN],
-		"move_left": [KEY_A, KEY_LEFT],
-		"move_right": [KEY_D, KEY_RIGHT],
+		"move_forward": [KEY_W],
+		"move_back": [KEY_S],
+		"move_left": [KEY_A],
+		"move_right": [KEY_D],
+		"look_left": [KEY_LEFT],
+		"look_right": [KEY_RIGHT],
+		"look_up": [KEY_UP],
+		"look_down": [KEY_DOWN],
+		"capture_mouse": [KEY_P],
 		"sprint": [KEY_SHIFT],
 		"jump_or_up": [KEY_SPACE],
 		"dive_down": [KEY_CTRL, KEY_C],
@@ -114,6 +128,8 @@ func _ensure_input_actions() -> void:
 		"build_relocate": [KEY_V],
 		"quicksave": [KEY_F5],
 		"pause_game": [KEY_ESCAPE],
+		"slot_axe": [KEY_7], "slot_pick": [KEY_8], "slot_spear": [KEY_9], "slot_knife": [KEY_0],
+		"toggle_map": [KEY_M], "deploy_buoy": [KEY_G], "raft_cargo": [KEY_K], "sleep_shelter": [KEY_N],
 	}
 	for act in bindings.keys():
 		if not InputMap.has_action(act):
@@ -149,7 +165,7 @@ func _build_rig() -> void:
 	look_ray = RayCast3D.new()
 	look_ray.name = "LookRay"
 	look_ray.target_position = Vector3(0.0, 0.0, -INTERACT_REACH_METERS)
-	look_ray.collision_mask = 1 | 8
+	look_ray.collision_mask = 1 | 8 | ReefFish.HIT_LAYER
 	look_ray.collide_with_areas = false
 	look_ray.collide_with_bodies = true
 	head_pivot.add_child(look_ray)
@@ -192,19 +208,64 @@ func _build_ghost_preview() -> void:
 	_ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ghost_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	_ghost_mesh = MeshInstance3D.new()
-	_ghost_mesh.name = "BuildGhostPreview"
-	var bm := BoxMesh.new()
-	bm.size = Vector3(2.4, 0.24, 2.4)
-	_ghost_mesh.mesh = bm
-	_ghost_mesh.material_override = _ghost_mat
-	_ghost_mesh.visible = false
-	_ghost_mesh.top_level = true
-	add_child(_ghost_mesh)
+	_ghost = PlacedPiece.new()
+	_ghost.name = "BuildGhostPreview"
+	_ghost.visible = false
+	_ghost.top_level = true
+	add_child(_ghost)
+
+
+func _setup_web_pointer_lock() -> void:
+	if not OS.has_feature("web"):
+		return
+	# Godot's Web backend also calls this method directly. Wrap only our canvas
+	# so a rejected browser request never becomes an unhandled promise.
+	JavaScriptBridge.eval("""
+		window.vucXanhPointerLock = (() => {
+			const canvas = document.querySelector('canvas');
+			if (!canvas) return null;
+			const request = canvas.requestPointerLock?.bind(canvas);
+			const frame = window.frameElement;
+			const canCapture = window.top === window || (frame &&
+				(!frame.hasAttribute('sandbox') || frame.sandbox.contains('allow-pointer-lock')));
+			canvas.requestPointerLock = (...args) => {
+				if (!canCapture) return;
+				try {
+					return request?.(...args)?.catch(() => {});
+				} catch (error) {
+					if (!(error instanceof DOMException)) throw error;
+				}
+			};
+			canvas.addEventListener('contextmenu', event => event.preventDefault());
+			canvas.addEventListener('keydown', event => {
+				if (event.key === 'F5') event.preventDefault();
+			});
+			return { active: () => document.pointerLockElement === canvas };
+		})()
+	""")
+	_web_pointer_lock = JavaScriptBridge.get_interface("vucXanhPointerLock")
+
+
+func _mouse_captured() -> bool:
+	if OS.has_feature("web"):
+		return _web_pointer_lock != null and bool(_web_pointer_lock.active())
+	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
+
+func _rotate_look(relative: Vector2) -> void:
+	rotation.y -= relative.x * mouse_sensitivity
+	pitch = clampf(pitch - relative.y * mouse_sensitivity, deg_to_rad(-82.0), deg_to_rad(82.0))
+	head_pivot.rotation.x = pitch
+	vm_sway.x = clampf(vm_sway.x - relative.x * 0.28, -16.0, 16.0)
+	vm_sway.y = clampf(vm_sway.y - relative.y * 0.22, -14.0, 14.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if title_input_locked:
+		return
+	if event.is_action_pressed("quicksave") and not is_modal_open:
+		save_requested.emit(false)
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("pause_game"):
 		if is_modal_open:
@@ -226,13 +287,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_modal_open:
 		return
 
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var mm := event as InputEventMouseMotion
-		rotation.y -= mm.relative.x * mouse_sensitivity
-		pitch = clampf(pitch - mm.relative.y * mouse_sensitivity, deg_to_rad(-82.0), deg_to_rad(82.0))
-		head_pivot.rotation.x = pitch
-		vm_sway.x = clampf(vm_sway.x - mm.relative.x * 0.28, -16.0, 16.0)
-		vm_sway.y = clampf(vm_sway.y - mm.relative.y * 0.22, -14.0, 14.0)
+	if event.is_action_pressed("toggle_map") and world_ref != null:
+		_open_panel("map")
+		return
+
+	if event is InputEventMouseMotion and (_mouse_captured() or _look_drag):
+		_rotate_look(event.relative)
+		if _look_drag:
+			_look_drag_distance += event.relative.length()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.pressed:
+			_look_drag = not _mouse_captured()
+			_look_drag_distance = 0.0
+		else:
+			_look_drag = false
+			if build_mode_active and _look_drag_distance < 6.0:
+				cancel_build_mode()
+		get_viewport().set_input_as_handled()
+		return
 	elif event is InputEventMouseButton and event.pressed:
 		var mb := event as InputEventMouseButton
 		if build_mode_active and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -241,17 +313,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			select_build_piece(GameConfig.BUILD_ORDER[posmod(index + direction, GameConfig.BUILD_ORDER.size())])
 			get_viewport().set_input_as_handled()
 			return
-		elif DisplayServer.get_name() != "headless" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			if build_mode_active:
 				try_place_selected_building()
+			elif equipped_slot == 1:
+				toggle_torch()
 			elif equipped_slot == 4 and current_target is LockedHatch:
 				try_interact_targeted()
-		elif mb.button_index == MOUSE_BUTTON_RIGHT and build_mode_active:
-			cancel_build_mode()
+			elif equipped_slot in [6, 7, 9]:
+				try_harvest()
+			elif equipped_slot == 8 or (equipped_slot == 0 and is_submerged):
+				try_catch_fish()
 
-	if event.is_action_pressed("slot_empty"):
+	if event.is_action_pressed("capture_mouse") and not build_mode_active:
+		_sync_mouse_mode()
+	elif event.is_action_pressed("slot_empty"):
 		select_empty_hand()
 	elif event.is_action_pressed("slot_torch"):
 		equip_torch(true if equipped_slot != 1 else not torch_lit)
@@ -265,6 +341,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		select_cutter_tool()
 	elif event.is_action_pressed("slot_build"):
 		set_build_mode(not build_mode_active)
+	elif event.is_action_pressed("slot_axe"):
+		select_harvest_tool(6)
+	elif event.is_action_pressed("slot_pick"):
+		select_harvest_tool(7)
+	elif event.is_action_pressed("slot_spear"):
+		select_harvest_tool(8)
+	elif event.is_action_pressed("slot_knife"):
+		select_harvest_tool(9)
+	elif event.is_action_pressed("raft_cargo") and near_station("raft"):
+		_open_panel("raft")
+	elif event.is_action_pressed("deploy_buoy"):
+		try_deploy_buoy()
+	elif event.is_action_pressed("sleep_shelter"):
+		try_sleep()
 	elif event.is_action_pressed("interact"):
 		try_interact_targeted()
 	elif event.is_action_pressed("build_rotate") and build_mode_active:
@@ -273,8 +363,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		try_dismantle_targeted()
 	elif event.is_action_pressed("build_relocate") and not build_mode_active:
 		try_relocate_targeted()
-	elif event.is_action_pressed("quicksave"):
-		save_requested.emit(false)
+
 
 
 func set_paused(paused: bool) -> void:
@@ -293,8 +382,14 @@ func set_modal_open(open_now: bool) -> void:
 func _sync_mouse_mode() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var free_mouse := is_paused or is_modal_open
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if free_mouse else Input.MOUSE_MODE_CAPTURED
+	_look_drag = false
+	var free_mouse := is_paused or is_modal_open or build_mode_active or title_input_locked
+	if free_mouse:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif not _mouse_captured():
+		# Force a fresh request when a previous Web request was denied.
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func select_empty_hand() -> void:
@@ -314,13 +409,20 @@ func equip_torch(lit: bool) -> void:
 	if equipped_slot != 1:
 		vm_equip_drop = 1.0
 	equipped_slot = 1
+	if torch_lit != lit:
+		sound_cue.emit("torch")
 	torch_lit = lit
 	dive_light.visible = lit
 	_emit_state()
 
 
 func toggle_torch() -> void:
-	if equipped_slot != 1:
+	if equipped_slot in [4, 6, 7, 8, 9]:
+		torch_lit = not torch_lit
+		dive_light.visible = torch_lit
+		sound_cue.emit("torch")
+		_emit_state()
+	elif equipped_slot != 1:
 		equip_torch(true)
 	else:
 		equip_torch(not torch_lit)
@@ -345,6 +447,7 @@ func set_build_mode(active: bool) -> void:
 		cancel_build_mode()
 		return
 	build_mode_active = true
+	_sync_mouse_mode()
 	equipped_slot = 5
 	torch_lit = false
 	dive_light.visible = false
@@ -355,7 +458,7 @@ func set_build_mode(active: bool) -> void:
 
 
 func select_build_piece(piece_id: String) -> void:
-	if not GameConfig.BUILD_PIECES.has(piece_id):
+	if not GameConfig.BUILD_PIECES.has(piece_id) or not _relocate_backup.is_empty():
 		return
 	selected_build_id = piece_id
 	if not build_mode_active:
@@ -386,39 +489,26 @@ func cancel_build_mode() -> void:
 		_relocate_backup.clear()
 		status_toast.emit("Đã hủy di dời — giữ nguyên vị trí cũ.")
 	build_mode_active = false
-	if _ghost_mesh != null:
-		_ghost_mesh.visible = false
+	_sync_mouse_mode()
+	if _ghost != null:
+		_ghost.visible = false
 	if equipped_slot == 5:
 		equipped_slot = 0
 	_emit_state()
 
 
 func _update_ghost_shape() -> void:
-	if _ghost_mesh == null:
-		return
-	var bm := BoxMesh.new()
-	match selected_build_id:
-		"foundation":
-			bm.size = Vector3(2.4, 0.72, 2.4)
-		"floor", "roof":
-			bm.size = Vector3(2.4, 0.16, 2.4)
-		"wall", "doorway":
-			bm.size = Vector3(2.4, 2.2, 0.24)
-		"stairs":
-			bm.size = Vector3(1.62, 0.72, 2.4)
-		_:
-			bm.size = Vector3(1.1, 0.9, 1.0)
-	_ghost_mesh.mesh = bm
+	_ghost.configure_preview(selected_build_id, _ghost_mat)
 
 
 func _update_build_preview() -> void:
-	if not build_mode_active or world_ref == null or _ghost_mesh == null:
-		if _ghost_mesh != null:
-			_ghost_mesh.visible = false
+	if not build_mode_active or world_ref == null:
+		_ghost.visible = false
 		return
 	var cam_fwd := -camera.global_basis.z
 	var aim_pt := camera.global_position + cam_fwd * 4.4
-	if look_ray != null and look_ray.is_colliding():
+	look_ray.force_raycast_update()
+	if look_ray.is_colliding():
 		aim_pt = look_ray.get_collision_point()
 	elif aim_pt.y < 0.0:
 		aim_pt.y = world_ref.get_terrain_height(aim_pt.x, aim_pt.z)
@@ -431,26 +521,16 @@ func _update_build_preview() -> void:
 	if build_preview_valid and _relocate_backup.is_empty():
 		var cost: Dictionary = GameConfig.BUILD_PIECES[selected_build_id]["cost"]
 		for k in cost.keys():
-			var have := InventoryContainer.count_combined(String(k), bag, chest)
+			var have := InventoryContainer.count_combined(String(k), bag, crafting_storage("build"))
 			var need := int(cost[k])
 			if have < need:
 				build_preview_valid = false
 				build_preview_reason = "Thiếu %s (%d/%d)" % [String(GameConfig.ITEMS[k]["name"]), have, need]
 				break
 
-	var y_off := 0.0
-	if selected_build_id == "foundation":
-		y_off = 0.36
-	elif selected_build_id in ["wall", "doorway"]:
-		y_off = 1.10
-	elif selected_build_id == "stairs":
-		y_off = 0.36
-	elif selected_build_id in ["chest", "campfire", "workbench", "water_collector", "air_pump"]:
-		y_off = 0.45
-
-	_ghost_mesh.position = build_preview_pos + Vector3(0.0, y_off, 0.0)
-	_ghost_mesh.rotation_degrees = Vector3(0.0, build_yaw_deg, 0.0)
-	_ghost_mesh.visible = true
+	_ghost.position = build_preview_pos
+	_ghost.rotation_degrees = Vector3(0.0, build_yaw_deg, 0.0)
+	_ghost.visible = true
 	_ghost_mat.albedo_color = Color(0.28, 0.85, 0.72, 0.50) if build_preview_valid else Color(0.92, 0.36, 0.34, 0.55)
 
 
@@ -473,19 +553,23 @@ func try_place_selected_building() -> Dictionary:
 		w_prog = float(_relocate_backup["water_prog"])
 	else:
 		var cost: Dictionary = GameConfig.BUILD_PIECES[selected_build_id]["cost"]
-		if not InventoryContainer.consume_combined(cost, bag, chest):
+		if not InventoryContainer.consume_combined(cost, bag, crafting_storage("build")):
 			status_toast.emit("Không đủ nguyên liệu!")
 			return {"ok": false, "reason": "Không đủ nguyên liệu!"}
 
 	var placed := world_ref.spawn_placed_piece(selected_build_id, build_preview_pos, build_yaw_deg, uid, w_stored, w_prog)
+	if placed.piece_id == "large_chest":
+		chest.expand_to(GameConfig.LARGE_CHEST_SLOT_COUNT)
 	_relocate_backup.clear()
 	if is_relocating:
 		build_mode_active = false
-		_ghost_mesh.visible = false
+		_ghost.visible = false
+		_sync_mouse_mode()
 		equipped_slot = 0
 		status_toast.emit("Đã dời %s tới vị trí mới." % String(GameConfig.BUILD_PIECES[placed.piece_id]["name"]))
 	else:
 		status_toast.emit("Đã dựng %s." % String(GameConfig.BUILD_PIECES[placed.piece_id]["name"]))
+	sound_cue.emit("build")
 	_emit_state()
 	return {"ok": true, "piece": placed}
 
@@ -495,37 +579,44 @@ func try_dismantle_targeted() -> Dictionary:
 	if not (current_target is PlacedPiece) or world_ref == null:
 		return {"ok": false, "reason": "Hãy nhìn vào mảnh nhà hoặc trạm cần tháo."}
 	var p := current_target as PlacedPiece
-	if p.piece_id == "chest" and not chest.is_empty_all():
+	if p.piece_id in ["chest", "large_chest"] and not chest.is_empty_all():
 		var chest_count := 0
 		for op in world_ref.placed_pieces:
-			if is_instance_valid(op) and op.piece_id == "chest":
+			if is_instance_valid(op) and op.piece_id in ["chest", "large_chest"]:
 				chest_count += 1
 		if chest_count <= 1:
 			status_toast.emit("Rương vẫn còn đồ — hãy lấy bớt đồ hoặc đặt Rương mới trước!")
 			return {"ok": false, "reason": "Rương còn đồ."}
 
-	var cost: Dictionary = GameConfig.BUILD_PIECES[p.piece_id]["cost"]
-	# Verify bag or chest can absorb 100% refund cleanly (zero item loss!)
-	for k in cost.keys():
-		var item_id := String(k)
-		var q := int(cost[k])
-		var can_bag := bag.can_add_item(item_id, q)
-		if not bool(can_bag["ok"]):
-			# Put overflow in chest ONLY if another chest remains after dismantle
-			var allow_chest := (p.piece_id != "chest") or not chest.is_empty_all()
-			if not allow_chest or not bool(chest.can_add_item(item_id, q)["ok"]):
-				status_toast.emit("Túi đầy/quá nặng — hãy dọn túi trước khi tháo %s!" % String(GameConfig.BUILD_PIECES[p.piece_id]["name"]))
-				return {"ok": false, "reason": "Túi đầy."}
-
+	var refunds: Dictionary = GameConfig.BUILD_PIECES[p.piece_id]["cost"].duplicate()
+	if p.water_stored > 0 and p.piece_id in ["fish_trap", "water_collector"]:
+		refunds["raw_fish" if p.piece_id == "fish_trap" else "clean_water"] = p.water_stored
+	var trial_bag := bag.copy()
+	var trial_chest := chest.copy()
+	var chest_size := GameConfig.CHEST_SLOT_COUNT
+	var other_storage := false
+	for piece in world_ref.placed_pieces:
+		if piece != p and is_instance_valid(piece) and piece.piece_id in ["chest", "large_chest"]:
+			other_storage = true
+			if piece.piece_id == "large_chest":
+				chest_size = GameConfig.LARGE_CHEST_SLOT_COUNT
+	var fallback := other_storage and near_station("chest")
+	if chest_size < trial_chest.max_slots:
+		var compact := InventoryContainer.new(chest_size, chest.max_weight_kg, true)
+		for entry in trial_chest.slots:
+			if not entry.is_empty() and not compact.add_item(entry["item_id"], entry["qty"])["ok"]:
+				status_toast.emit("Dọn bớt đồ trước khi tháo kho lớn.")
+				return {"ok": false, "reason": "Kho còn quá nhiều đồ."}
+		trial_chest = compact
+	for item_id: String in refunds:
+		var amount := int(refunds[item_id])
+		if not trial_bag.add_item(item_id, amount)["ok"] and (not fallback or not trial_chest.add_item(item_id, amount)["ok"]):
+			status_toast.emit("Túi đầy hoặc quá nặng. Dọn chỗ trước khi tháo.")
+			return {"ok": false, "reason": "Túi đầy."}
 	var pname := String(GameConfig.BUILD_PIECES[p.piece_id]["name"])
 	world_ref.remove_placed_piece(p)
-	for k in cost.keys():
-		var item_id := String(k)
-		var q := int(cost[k])
-		if bool(bag.can_add_item(item_id, q)["ok"]):
-			bag.add_item(item_id, q)
-		else:
-			chest.add_item(item_id, q)
+	bag.from_array(trial_bag.to_array())
+	chest = trial_chest
 	status_toast.emit("Đã tháo %s và hoàn lại nguyên liệu." % pname)
 	_emit_state()
 	return {"ok": true}
@@ -553,12 +644,19 @@ func try_relocate_targeted() -> Dictionary:
 
 
 func try_interact_targeted() -> bool:
+	if world_ref != null and world_ref.expedition.piloting:
+		world_ref.expedition.leave_raft(self)
+		return true
 	_update_look_ray()
 	if current_target == null:
 		return false
 
+	if current_target is ExpeditionMarker:
+		return _interact_expedition(current_target as ExpeditionMarker)
 	if current_target is PickupItem:
 		var item := current_target as PickupItem
+		if item.interact_kind == "fixture":
+			return _use_starter_fixture(item)
 		if item.interact_kind == "spring":
 			survival.thirst = minf(GameConfig.MAX_THIRST, survival.thirst + 45.0)
 			status_toast.emit("Đã uống nước suối mát (+45% Nước).")
@@ -586,6 +684,8 @@ func try_interact_targeted() -> bool:
 				status_toast.emit(String(res["reason"]))
 				return false
 			item.mark_collected()
+			vm_equip_drop = 0.37
+			sound_cue.emit("pickup")
 			if item.renewable_respawn_s <= 0.0:
 				collected_pickup_uids[item.uid] = true
 			status_toast.emit("Đã nhặt +%d %s." % [item.qty, item.display_name])
@@ -596,21 +696,32 @@ func try_interact_targeted() -> bool:
 		var hatch := current_target as LockedHatch
 		if hatch.is_cut:
 			return false
-		if not unlocked_gear.has("dive_cutter"):
-			status_toast.emit("Cửa khoang bị khóa — cần ghép Máy cắt tại Bàn chế tạo!")
+		if hatch.required_gear == "inside":
+			if not world_ref.expedition.inside_freighter(head_pivot.global_position):
+				status_toast.emit("Chốt thoát hiểm chỉ mở từ trong khoang.")
+				return false
+			hatch.set_cut_open(true)
+			status_toast.emit("Đã mở lối thoát phụ về phía Bắc.")
+		elif not unlocked_gear.has(hatch.required_gear):
+			status_toast.emit(hatch.get_prompt_text(false, false))
 			return false
-		if equipped_slot != 4:
-			select_cutter_tool()
-		hatch.set_cut_open(true)
-		quest.wreck_hatch_cut = true
-		status_toast.emit("Đã cắt mở cửa khoang Tàu đắm! Hãy bơi vào lấy Lõi tín hiệu.")
+		else:
+			if equipped_slot != 4:
+				select_cutter_tool()
+			hatch.set_cut_open(true)
+			if hatch == world_ref.wreck_hatch:
+				quest.wreck_hatch_cut = true
+				status_toast.emit("Đã mở khoang tàu ven bờ." if not world_ref.legacy_route else "Đã mở khoang. Bơi vào lấy Lõi tín hiệu.")
+			else:
+				status_toast.emit("Đã cắt cửa nhiệt. Tìm bản vẽ áp suất và chốt thoát ở cuối khoang.")
+		sound_cue.emit("craft")
 		_emit_state()
 		return true
 
 	if current_target is PlacedPiece:
 		var p := current_target as PlacedPiece
 		match p.piece_id:
-			"chest":
+			"chest", "large_chest":
 				set_modal_open(true)
 				modal_requested.emit("chest")
 				return true
@@ -621,6 +732,21 @@ func try_interact_targeted() -> bool:
 			"workbench":
 				set_modal_open(true)
 				modal_requested.emit("workbench")
+				return true
+			"research":
+				_open_panel("research")
+				return true
+			"fish_trap":
+				if p.water_stored <= 0:
+					status_toast.emit("Bẫy chưa có cá. Quay lại sau.")
+					return false
+				var catch_result := bag.add_item("raw_fish", 1)
+				if not catch_result["ok"]:
+					status_toast.emit(String(catch_result["reason"]))
+					return false
+				p.water_stored -= 1
+				status_toast.emit("Đã lấy 1 Cá tươi từ bẫy.")
+				_emit_state()
 				return true
 			"water_collector":
 				if not p.take_water_bottle():
@@ -636,14 +762,71 @@ func try_interact_targeted() -> bool:
 				return true
 			"air_pump":
 				survival.refill_air_tank()
-				status_toast.emit("Đã bơm đầy bình khí O₂ (%ds)!" % roundi(survival.max_tank_air_seconds))
+				status_toast.emit("Đã bơm đầy bình khí O2 (%ds)!" % roundi(survival.max_tank_air_seconds))
 				_emit_state()
 				return true
 	return false
 
 
+func _use_starter_fixture(fixture: PickupItem) -> bool:
+	match fixture.uid:
+		"shelter_supplies":
+			if not fixture.is_available():
+				status_toast.emit("Rương cứu hộ đã trống.")
+				return true
+			var result := bag.add_item("clean_water", 1)
+			if not bool(result["ok"]):
+				status_toast.emit(String(result["reason"]))
+				return false
+			fixture.mark_collected()
+			collected_pickup_uids[fixture.uid] = true
+			sound_cue.emit("pickup")
+			status_toast.emit("Đã lấy 1 Nước sạch. Bấm [4] để uống.")
+			_emit_state()
+		"shelter_barrel":
+			status_toast.emit("Bình đã rò nước. Tìm suối Tây Bắc hoặc dựng Bồn hứng nước [B].")
+		"pier_crate":
+			status_toast.emit("Thùng rỗng. Xuồng cứu hộ dưới đầm còn mô-đun cắt, đồng và cao su.")
+	return true
+
+
+func try_catch_fish() -> bool:
+	if not is_submerged or equipped_slot not in [0, 8] or _catch_cooldown > 0.0:
+		return false
+	_catch_cooldown = 0.55
+	vm_equip_drop = 0.55
+	strike_time = 0.30
+	_update_look_ray()
+	if not current_target is ReefFish or not _fish_in_reach():
+		sound_cue.emit("snap")
+		return false
+	var result := bag.add_item("raw_fish", 1)
+	if not bool(result["ok"]):
+		status_toast.emit(String(result["reason"]))
+		return false
+	(current_target as ReefFish).catch_fish()
+	current_target = null
+	current_prompt = ""
+	sound_cue.emit("pickup")
+	status_toast.emit("Đã bắt 1 Cá tươi. Nướng tại Bếp lửa [E].")
+	_emit_state()
+	return true
+
+
+func _fish_in_reach() -> bool:
+	var reach := 3.7 if equipped_slot == 8 else FISH_REACH_METERS
+	return head_pivot.global_position.distance_squared_to(look_ray.get_collision_point()) <= reach * reach
+
+
+func apply_jelly_sting(away: Vector3) -> void:
+	survival.health = maxf(0.0, survival.health - 12.0)
+	_sting_push = (away.normalized() + Vector3.UP * 0.20) * 5.5
+	sound_cue.emit("sting")
+	status_toast.emit("Sứa đốt! Bơi tránh quầng sáng.")
+
+
 func consume_quick_food() -> Dictionary:
-	for fid in ["cooked_fish", "coconut"]:
+	for fid in ["cooked_fish", "roast_coconut", "coconut"]:
 		for i in bag.slots.size():
 			if not bag.slots[i].is_empty() and String(bag.slots[i]["item_id"]) == fid:
 				return use_bag_slot(i)
@@ -685,30 +868,30 @@ func craft_recipe(recipe_id: String) -> Dictionary:
 	if not GameConfig.RECIPES.has(recipe_id):
 		return {"ok": false, "reason": "Công thức không tồn tại."}
 	var rec: Dictionary = GameConfig.RECIPES[recipe_id]
-	if not has_station(rec["station"]):
-		return {"ok": false, "reason": "Cần dựng %s trước." % GameConfig.BUILD_PIECES[rec["station"]]["name"]}
-	if String(rec["kind"]) == "gear":
-		var gid := String(rec["gear_id"])
-		if unlocked_gear.has(gid):
-			return {"ok": false, "reason": "Đã sở hữu trang bị này."}
-	else:
-		var out_id := String(rec["out_id"])
-		var out_q := int(rec["out_qty"])
-		if not bool(bag.can_add_item(out_id, out_q)["ok"]):
-			return {"ok": false, "reason": String(bag.can_add_item(out_id, out_q)["reason"])}
-
-	var ing: Dictionary = rec["ingredients"]
-	for k in ing.keys():
-		if InventoryContainer.count_combined(String(k), bag, chest) < int(ing[k]):
-			return {"ok": false, "reason": "Thiếu nguyên liệu!"}
-
-	InventoryContainer.consume_combined(ing, bag, chest)
+	var lock := recipe_lock_reason(rec)
+	if not lock.is_empty():
+		return {"ok": false, "reason": lock}
+	if String(rec["kind"]) == "gear" and unlocked_gear.has(rec["gear_id"]):
+		return {"ok": false, "reason": "Đã sở hữu trang bị này."}
+	var storage := crafting_storage(rec["station"])
+	var trial_bag := bag.copy()
+	var trial_chest := storage.copy() if storage else null
+	if not InventoryContainer.consume_combined(rec["ingredients"], trial_bag, trial_chest):
+		return {"ok": false, "reason": "Thiếu nguyên liệu!"}
+	if String(rec["kind"]) == "item":
+		var result := trial_bag.add_item(rec["out_id"], rec["out_qty"])
+		if not result["ok"]:
+			return result
+	bag.from_array(trial_bag.to_array())
+	if storage != null:
+		storage.from_array(trial_chest.to_array())
 	if String(rec["kind"]) == "gear":
 		var gid := String(rec["gear_id"])
 		unlocked_gear[gid] = true
 		_apply_gear_upgrades(gid == "tank_o2_mk2")
-	else:
-		bag.add_item(String(rec["out_id"]), int(rec["out_qty"]))
+		if gid == "sail_raft":
+			world_ref.expedition.set_raft(true)
+	sound_cue.emit("cook" if rec["station"] == "campfire" else "craft")
 	status_toast.emit("Đã chế tạo %s!" % String(rec["name"]))
 	_emit_state()
 	return {"ok": true}
@@ -718,7 +901,7 @@ func has_station(station_id: String) -> bool:
 	if world_ref == null:
 		return false
 	for piece in world_ref.placed_pieces:
-		if is_instance_valid(piece) and piece.piece_id == station_id:
+		if is_instance_valid(piece) and (piece.piece_id == station_id or (station_id == "chest" and piece.piece_id == "large_chest")):
 			return true
 	return false
 
@@ -733,32 +916,53 @@ func _apply_gear_upgrades(new_tank: bool = false) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if is_paused or is_modal_open:
+	if is_paused or is_modal_open or title_input_locked:
 		return
 
-	if not is_modal_open:
-		var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		var fast := Input.is_action_pressed("sprint")
-		var in_water := is_in_water_body or global_position.y < (GameConfig.WATER_SURFACE_Y - 0.25)
+	if not _mouse_captured():
+		var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		if look != Vector2.ZERO:
+			_rotate_look(look * 830.0 * delta)
+
+	_catch_cooldown = maxf(0.0, _catch_cooldown - delta)
+	strike_time = maxf(0.0, strike_time - delta)
+	var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var fast := Input.is_action_pressed("sprint")
+	var in_water := is_in_water_body or global_position.y < (GameConfig.WATER_SURFACE_Y - 0.25)
+	if world_ref != null and world_ref.expedition.piloting:
+		world_ref.expedition.sail(delta, input_vec, self)
+		in_water = false
+	else:
 		if in_water:
 			_process_swim(delta, input_vec, fast)
 		else:
 			_process_walk(delta, input_vec, fast)
+		velocity += _sting_push * minf(delta * 8.0, 1.0)
+		_sting_push = _sting_push.move_toward(Vector3.ZERO, 15.0 * delta)
 		move_and_slide()
-		var speed_horiz := Vector2(velocity.x, velocity.z).length()
-		if speed_horiz > 0.35:
-			vm_bob_phase += delta * (6.2 if not in_water else 4.2)
+		var edge := GameConfig.WORLD_EDGE - 1.0
+		global_position.x = clampf(global_position.x, -edge, edge)
+		global_position.z = clampf(global_position.z, -edge, edge)
+	var speed_horiz := Vector2(velocity.x, velocity.z).length()
+	if speed_horiz > 0.35:
+		vm_bob_phase += delta * (6.2 if not in_water else 4.2)
+	_step_sound(in_water, speed_horiz, delta)
 
 	var eye_y := head_pivot.global_position.y
+	var was_submerged := is_submerged
 	is_submerged = eye_y < (GameConfig.WATER_SURFACE_Y - 0.04)
+	if is_submerged != was_submerged:
+		sound_cue.emit("splash" if is_submerged else "surface")
 	var depth_m := maxf(0.0, GameConfig.WATER_SURFACE_Y - eye_y) if is_submerged else 0.0
 	var drink_n := bag.count_item("clean_water") + bag.count_item("coconut")
-	survival.step(delta, is_submerged, depth_m, drink_n)
+	survival.step(delta, is_submerged, depth_m, drink_n, 0.85 if unlocked_gear.has("trim_ballast") else 1.0)
+	if depth_m > 42.0 and not unlocked_gear.has("deep_suit"):
+		survival.health = maxf(0.0, survival.health - (4.0 + (depth_m - 42.0) * 0.24) * delta)
 	if survival.health <= 0.0:
 		_respawn_at_beach()
 
 	if world_ref != null:
-		world_ref.step_world_simulation(delta)
+		world_ref.step_world_simulation(delta, self)
 
 	_update_look_ray()
 	if build_mode_active:
@@ -774,6 +978,17 @@ func _physics_process(delta: float) -> void:
 			save_requested.emit(true)
 
 	_emit_state()
+
+
+func _step_sound(in_water: bool, speed: float, delta: float) -> void:
+	if in_water or not is_on_floor() or speed < 0.7 or world_ref == null:
+		_step_distance = 0.0
+		return
+	_step_distance += speed * delta
+	if _step_distance >= 1.65:
+		_step_distance = 0.0
+		var ground := world_ref.get_terrain_height(global_position.x, global_position.z)
+		sound_cue.emit("wood" if global_position.y > ground + 0.15 else "sand")
 
 
 func _process_walk(delta: float, input_vec: Vector2, fast: bool) -> void:
@@ -805,34 +1020,54 @@ func _process_swim(delta: float, input_vec: Vector2, fast: bool) -> void:
 
 
 func _update_look_ray() -> void:
+	var previous := current_target
 	current_target = null
 	current_prompt = ""
-	if look_ray == null or build_mode_active:
+	if look_ray == null:
 		return
 	look_ray.force_raycast_update()
-	if not look_ray.is_colliding():
-		return
-	var col := look_ray.get_collider()
+	var col := look_ray.get_collider() if not build_mode_active and look_ray.is_colliding() else null
+	if is_instance_valid(previous) and previous is PickupItem and previous != col:
+		previous.set_targeted(false)
 	if col is PickupItem:
 		current_target = col
-		current_prompt = (col as PickupItem).get_prompt_text()
+		col.set_targeted(true)
+		current_prompt = col.get_prompt_text()
+	elif col is ReefFish and equipped_slot in [0, 8] and is_submerged:
+		current_target = col
+		current_prompt = ("[Click] Lao cá" if equipped_slot == 8 else "[Chuột trái] Vồ cá") if _fish_in_reach() else "Bơi gần hơn để bắt cá"
+	elif col is HarvestNode:
+		current_target = col
+		var node := col as HarvestNode
+		current_prompt = "%s · %d/%d · %s" % [node.display_name, node.health, node.max_health, "[Click] Khai thác" if _harvest_power(node) > 0 else "Cần " + node.required_tool()]
+	elif col is ExpeditionMarker:
+		current_target = col
+		var marker := col as ExpeditionMarker
+		current_prompt = marker.prompt
+		if marker.marker_id == "predator":
+			current_prompt = "Cá săn mồi · Dao lặn [0] rồi [Click] để xua"
 	elif col is PlacedPiece:
 		current_target = col
 		current_prompt = (col as PlacedPiece).get_prompt_text()
 	elif col is LockedHatch:
 		current_target = col
-		current_prompt = (col as LockedHatch).get_prompt_text(unlocked_gear.has("dive_cutter"), equipped_slot == 4)
+		var hatch := col as LockedHatch
+		current_prompt = hatch.get_prompt_text(unlocked_gear.has(hatch.required_gear), equipped_slot == 4)
 
 
 func _respawn_at_beach() -> void:
 	if world_ref != null:
+		if not world_ref.legacy_route:
+			_drop_recovery_bag()
+		world_ref.expedition.piloting = false
 		global_transform = world_ref.get_spawn_transform()
 	velocity = Vector3.ZERO
 	survival.health = 70.0
 	survival.hunger = maxf(survival.hunger, 45.0)
 	survival.thirst = maxf(survival.thirst, 45.0)
 	survival.breath_hold_seconds = GameConfig.BREATH_HOLD_MAX_SECONDS
-	status_toast.emit("Bạn đã dạt về bãi cát an toàn! Hãy nghỉ ngơi và nạp thêm khí/nước.")
+	var dropped := world_ref != null and not world_ref.legacy_route and not world_ref.expedition.caches.is_empty()
+	status_toast.emit("Đã về bãi cát. Xem dấu túi trôi [M], nạp khí rồi quay lại." if dropped else "Đã về bãi cát. Hãy nghỉ ngơi và nạp khí/nước.")
 
 
 func get_hud_state() -> Dictionary:
@@ -840,10 +1075,14 @@ func get_hud_state() -> Dictionary:
 	var yaw_deg := fposmod(rad_to_deg(atan2(fwd.x, -fwd.z)), 360.0)
 	var placed_list: Array = world_ref.placed_pieces if world_ref != null else []
 	var obj := quest.compute_objective(placed_list, bag, chest, unlocked_gear)
+	if world_ref != null and not world_ref.legacy_route and obj["id"] in ["claim_core", "cut_wreck_hatch"]:
+		obj = _expedition_objective()
 	var objective_offset := Vector2.ZERO
-	if obj["id"] == "salvage_rescue_boat":
+	if obj.get("id", "") == "salvage_rescue_boat":
 		var to_boat := GameConfig.RESCUE_BOAT_POS - global_position
 		objective_offset = Vector2(to_boat.x, to_boat.z)
+	elif obj.has("destination"):
+		objective_offset = obj["destination"] - Vector2(global_position.x, global_position.z)
 	return {
 		"equipped_slot": equipped_slot,
 		"torch_lit": torch_lit,
@@ -853,18 +1092,24 @@ func get_hud_state() -> Dictionary:
 		"max_o2_seconds": survival.get_max_total_o2_seconds(),
 		"tank_seconds": survival.tank_air_seconds,
 		"max_tank_seconds": survival.max_tank_air_seconds,
-		"has_air_pump": survival.tank_air_seconds <= 22.0 and has_station("air_pump"),
+		"has_air_pump": has_station("air_pump"),
+		"pressure_risk": survival.depth_meters > 42.0 and not unlocked_gear.has("deep_suit"),
+		"tool_icon": _tool_icon(),
+		"tool_gear": unlocked_gear,
+		"strike": sin(strike_time / 0.30 * PI),
+		"piloting": world_ref != null and world_ref.expedition.piloting,
 		"health_pct": survival.health,
 		"hunger_pct": survival.hunger,
 		"thirst_pct": survival.thirst,
 		"bag_weight": bag.get_total_weight_kg(),
 		"bag_max_weight": bag.max_weight_kg,
-		"food_count": bag.count_item("cooked_fish") + bag.count_item("coconut"),
+		"food_count": bag.count_item("cooked_fish") + bag.count_item("roast_coconut") + bag.count_item("coconut"),
 		"drink_count": bag.count_item("clean_water") + bag.count_item("coconut"),
 		"has_cutter": unlocked_gear.has("dive_cutter"),
 		"low_water_guide": survival.low_water_guide_active,
 		"objective_text": String(obj["text"]),
 		"objective_offset": objective_offset,
+		"waypoints": _get_waypoints(),
 		"prompt_text": current_prompt,
 		"build_active": build_mode_active,
 		"build_piece_id": selected_build_id,
@@ -872,10 +1117,38 @@ func get_hud_state() -> Dictionary:
 		"build_reason": build_preview_reason,
 		"is_relocating": not _relocate_backup.is_empty(),
 		"yaw_deg": yaw_deg,
+		"look_fallback": not _mouse_captured() and OS.has_feature("web"),
 		"vm_sway": vm_sway,
 		"vm_bob_y": sin(vm_bob_phase * 2.0) * (5.0 if Vector2(velocity.x, velocity.z).length() > 0.4 else 1.5),
 		"vm_equip_drop": vm_equip_drop,
 	}
+
+
+func _get_waypoints() -> Array[Dictionary]:
+	var markers: Array[Dictionary] = []
+	var pos := Vector2(global_position.x, global_position.z)
+	var home := Vector2(-8.8, -3.4) - pos
+	if is_submerged or home.length() >= 10.0:
+		markers.append({"name": "Chòi", "offset": home})
+	var spring := Vector2(GameConfig.FRESHWATER_SPRING_POS.x, GameConfig.FRESHWATER_SPRING_POS.z) - pos
+	if not is_submerged and spring.length() < 36.0:
+		markers.append({"name": "Suối", "offset": spring})
+	var wreck := Vector2(GameConfig.HERO_WRECK_POS.x, GameConfig.HERO_WRECK_POS.z) - pos
+	if world_ref != null and not world_ref.legacy_route:
+		var exp := world_ref.expedition
+		for key: String in ["survey", "observatory", "reef", "freighter", "cave"]:
+			var site: Vector2 = ExpeditionWorld.SITES[key]
+			if exp.explored.has(ExpeditionWorld.cell_at(site)) or (key in ["survey", "observatory"] and exp.raft_unlocked) or (key == "freighter" and exp.charts.has("survey_journal")):
+				markers.append({"name": ExpeditionWorld.SITE_NAMES[key], "offset": site - pos})
+		for i in exp.buoys.size():
+			var buoy := exp.buoys[i]
+			markers.append({"name": "Phao %d" % (i + 1), "offset": Vector2(buoy.x, buoy.z) - pos})
+		for cache in exp.caches:
+			if not (cache.get_meta("storage") as InventoryContainer).is_empty_all():
+				markers.append({"name": "Túi trôi", "offset": Vector2(cache.position.x, cache.position.z) - pos})
+	elif unlocked_gear.has("dive_cutter") or (is_submerged and wreck.length() < 24.0):
+		markers.append({"name": "Tàu đắm", "offset": wreck})
+	return markers
 
 
 func serialize_all() -> Dictionary:
@@ -891,6 +1164,11 @@ func serialize_all() -> Dictionary:
 					"water_stored": p.water_stored,
 					"water_prog": p.water_progress,
 				})
+	if not _relocate_backup.is_empty():
+		var original: Vector3 = _relocate_backup["pos"]
+		var piece := _relocate_backup.duplicate()
+		piece["pos"] = [original.x, original.y, original.z]
+		pieces_arr.append(piece)
 	var collected_arr: Array = collected_pickup_uids.keys()
 	return {
 		"version": 2,
@@ -907,6 +1185,8 @@ func serialize_all() -> Dictionary:
 		"signal_repaired": quest.signal_repaired,
 		"collected_uids": collected_arr,
 		"placed_pieces": pieces_arr,
+		"expedition_enabled": world_ref != null and not world_ref.legacy_route,
+		"expedition": world_ref.expedition.save_state() if world_ref != null else {},
 	}
 
 
@@ -924,7 +1204,10 @@ func deserialize_all(data: Dictionary) -> void:
 	survival.deserialize(data.get("survival", {}))
 	_apply_gear_upgrades()
 	bag.from_array(data.get("bag", []))
-	chest.from_array(data.get("chest", []))
+	var stored_chest: Array = data.get("chest", [])
+	var capacity := GameConfig.LARGE_CHEST_SLOT_COUNT if stored_chest.size() > GameConfig.CHEST_SLOT_COUNT else GameConfig.CHEST_SLOT_COUNT
+	chest = InventoryContainer.new(capacity, 9999.0, true)
+	chest.from_array(stored_chest)
 
 	quest.wreck_hatch_cut = bool(data.get("wreck_hatch_cut", false))
 	quest.signal_repaired = bool(data.get("signal_repaired", false))
@@ -933,6 +1216,9 @@ func deserialize_all(data: Dictionary) -> void:
 		collected_pickup_uids[String(u)] = true
 
 	if world_ref != null:
+		world_ref.legacy_route = not bool(data.get("expedition_enabled", false))
+		world_ref.expedition.load_state(data.get("expedition", {}), unlocked_gear.has("sail_raft"))
+		world_ref.spawn_default_world_items()
 		world_ref.clear_placed_pieces()
 		for pd in data.get("placed_pieces", []):
 			var pa: Array = pd["pos"]
@@ -944,12 +1230,14 @@ func deserialize_all(data: Dictionary) -> void:
 				int(pd.get("water_stored", 0)),
 				float(pd.get("water_prog", 0.0))
 			)
+		if has_station("large_chest"):
+			chest.expand_to(GameConfig.LARGE_CHEST_SLOT_COUNT)
 		if world_ref.wreck_hatch != null:
 			world_ref.wreck_hatch.set_cut_open(quest.wreck_hatch_cut)
 		if world_ref.signal_tower != null:
 			world_ref.signal_tower.set_tower_repaired(quest.signal_repaired)
 		for wi in world_ref.world_items:
-			if is_instance_valid(wi) and wi.interact_kind == "item" and collected_pickup_uids.has(wi.uid):
+			if is_instance_valid(wi) and wi.interact_kind in ["item", "fixture"] and collected_pickup_uids.has(wi.uid):
 				wi.mark_collected()
 
 	var eq := int(data.get("equipped_slot", 0))
@@ -957,6 +1245,8 @@ func deserialize_all(data: Dictionary) -> void:
 		equip_torch(bool(data.get("torch_lit", false)))
 	elif eq == 4 and unlocked_gear.has("dive_cutter"):
 		select_cutter_tool()
+	elif GameConfig.TOOL_SLOTS.has(eq) and unlocked_gear.has(GameConfig.TOOL_SLOTS[eq]):
+		select_harvest_tool(eq)
 	else:
 		select_empty_hand()
 	_emit_state()
@@ -964,3 +1254,267 @@ func deserialize_all(data: Dictionary) -> void:
 
 func _emit_state() -> void:
 	state_changed.emit(get_hud_state())
+
+
+func _open_panel(id: String) -> void:
+	set_modal_open(true)
+	modal_requested.emit(id)
+
+
+func near_station(id: String) -> bool:
+	if id == "bag":
+		return true
+	if world_ref == null:
+		return false
+	if id == "raft":
+		var exp := world_ref.expedition
+		return exp.raft_unlocked and (exp.piloting or global_position.distance_to(world_ref._dock_raft.position) < 3.5)
+	if id == "recovery":
+		return is_instance_valid(recovery_cache) and global_position.distance_to(recovery_cache.global_position) < GameConfig.CRAFT_REACH
+	for piece in world_ref.placed_pieces:
+		if not is_instance_valid(piece):
+			continue
+		var matches := piece.piece_id == id or (id == "chest" and piece.piece_id == "large_chest")
+		if matches and global_position.distance_squared_to(piece.global_position) <= GameConfig.CRAFT_REACH * GameConfig.CRAFT_REACH:
+			return true
+	return false
+
+
+func station_reason(id: String) -> String:
+	if id == "raft":
+		return "Chế Bè buồm rồi tới gần bè hoặc lên lái để mở khoang hàng."
+	if id == "recovery":
+		return "Bơi lại gần túi đồ trôi."
+	return "Hãy dựng hoặc đứng gần %s để thao tác." % GameConfig.BUILD_PIECES[id]["name"]
+
+
+func storage_for(id: String) -> InventoryContainer:
+	match id:
+		"raft": return world_ref.expedition.cargo
+		"recovery": return recovery_cache.get_meta("storage") as InventoryContainer
+		_: return chest
+
+
+func crafting_storage(id: String) -> InventoryContainer:
+	if id == "bag":
+		return null
+	if near_station("chest") or (world_ref != null and world_ref.legacy_route):
+		return chest
+	return null
+
+
+func recipe_lock_reason(recipe: Dictionary) -> String:
+	var station := String(recipe["station"])
+	var legacy := world_ref != null and world_ref.legacy_route
+	if not near_station(station) and not (legacy and has_station(station)):
+		return station_reason(station)
+	var blueprint := String(recipe.get("blueprint", ""))
+	if not blueprint.is_empty() and not (legacy and blueprint == "observatory_blueprint") and not world_ref.expedition.charts.has(blueprint):
+		return "Tìm bản vẽ trên Đảo Đá Nam." if blueprint == "observatory_blueprint" else "Tìm bản vẽ trong khoang Tàu Hàng."
+	var prerequisite := String(recipe.get("requires_gear", ""))
+	if not prerequisite.is_empty() and not unlocked_gear.has(prerequisite):
+		return "Cần chế %s trước." % GameConfig.GEAR_NAMES.get(prerequisite, "Máy cắt cầm tay")
+	return ""
+
+
+func transfer_storage(id: String, withdrawing: bool, slot: int, quantity: int) -> Dictionary:
+	if not near_station(id) or (id == "recovery" and not withdrawing):
+		return {"ok": false, "reason": station_reason(id)}
+	var storage := storage_for(id)
+	var result := InventoryContainer.transfer_slot(storage if withdrawing else bag, slot, bag if withdrawing else storage, quantity)
+	if result["ok"]:
+		sound_cue.emit("pickup")
+		_emit_state()
+	return result
+
+
+func quick_transfer(id: String, withdraw: bool = false) -> Dictionary:
+	if not near_station(id):
+		return {"ok": false, "reason": station_reason(id)}
+	var storage := storage_for(id)
+	var withdrawing := id == "recovery" or withdraw
+	var source := storage if withdrawing else bag
+	var destination := bag if withdrawing else storage
+	var moved := 0
+	for i in source.slots.size():
+		var entry := source.slots[i]
+		if entry.is_empty():
+			continue
+		var spec: Dictionary = GameConfig.ITEMS[entry["item_id"]]
+		if not withdrawing and spec["kind"] != "resource":
+			continue
+		if InventoryContainer.transfer_slot(source, i, destination)["ok"]:
+			moved += 1
+	if moved > 0:
+		sound_cue.emit("pickup")
+		_emit_state()
+	return {"ok": moved > 0, "reason": "Không có chồng phù hợp hoặc kho đã đầy."}
+
+
+func select_harvest_tool(slot: int) -> void:
+	var tool := String(GameConfig.TOOL_SLOTS[slot])
+	if not unlocked_gear.has(tool):
+		status_toast.emit("Chưa có %s · Xem công thức [Tab]." % GameConfig.GEAR_NAMES[tool])
+		return
+	if build_mode_active:
+		cancel_build_mode()
+	equipped_slot = slot
+	# Keep the shoulder light available when using diving tools.
+	vm_equip_drop = 1.0
+	_emit_state()
+
+
+func _tool_icon() -> String:
+	match equipped_slot:
+		6: return "icon_axe"
+		7: return "icon_pick"
+		8: return "icon_spear"
+		9: return "icon_knife"
+	return ""
+
+
+func _harvest_power(node: HarvestNode) -> int:
+	var slot := 6 if node.tool == "axe" else (7 if node.tool == "pick" else 9)
+	if equipped_slot != slot or not unlocked_gear.has(GameConfig.TOOL_SLOTS[slot]):
+		return 0
+	var upgraded := (slot == 6 and unlocked_gear.has("iron_axe")) or (slot == 7 and unlocked_gear.has("alloy_pick"))
+	if node.tier == 2 and not upgraded:
+		return 0
+	return 2 if upgraded else 1
+
+
+func try_harvest() -> bool:
+	if _catch_cooldown > 0.0:
+		return false
+	_catch_cooldown = 0.41
+	strike_time = 0.30
+	_update_look_ray()
+	if current_target is ExpeditionMarker and equipped_slot == 9 and current_target.marker_id == "predator":
+		var predator := current_target as ExpeditionMarker
+		if head_pivot.global_position.distance_to(look_ray.get_collision_point()) < 2.6:
+			world_ref.expedition.repel_predator(predator.global_position - global_position)
+			sound_cue.emit("harvest_knife")
+			status_toast.emit("Đã xua cá săn mồi. Bơi về sau rạn đá.")
+			return true
+	if not current_target is HarvestNode or head_pivot.global_position.distance_to(look_ray.get_collision_point()) > 3.0:
+		sound_cue.emit("snap")
+		return false
+	var resource := current_target as HarvestNode
+	var result := resource.strike(_harvest_power(resource), bag, look_ray.get_collision_point())
+	if not result["ok"]:
+		status_toast.emit(String(result["reason"]))
+		return false
+	sound_cue.emit("harvest_" + resource.tool)
+	if result["done"]:
+		var loot: Array[String] = []
+		for id: String in resource.yield_items:
+			loot.append("+%d %s" % [resource.yield_items[id], GameConfig.ITEMS[id]["name"]])
+		status_toast.emit(" · ".join(loot))
+	_update_look_ray()
+	_emit_state()
+	return true
+
+
+func _interact_expedition(marker: ExpeditionMarker) -> bool:
+	var exp := world_ref.expedition
+	match marker.marker_id:
+		"sail_raft":
+			if not exp.raft_unlocked:
+				status_toast.emit(marker.prompt)
+				return false
+			exp.piloting = true
+			exp.sail(0.0, Vector2.ZERO, self)
+			status_toast.emit("[W/S] Tiến/lùi · [A/D] Lái · [K] Hàng · [E] Xuống bè")
+		"survey_journal":
+			exp.charts[marker.marker_id] = true
+			status_toast.emit("Nhật ký: Tàu Hàng đông nam Rạn Ngoài, sâu 33 m. Mang Máy cắt nhiệt.")
+		"observatory_blueprint":
+			exp.charts[marker.marker_id] = true
+			status_toast.emit("Đã nhận bản vẽ Chân vịt, Bình khí lớn và Balo tại Bàn chế tạo.")
+		"pressure_blueprint":
+			if not exp.inside_freighter(head_pivot.global_position):
+				return false
+			exp.charts[marker.marker_id] = true
+			status_toast.emit("Đã nhận bản vẽ chịu áp suất. Chế tại Bàn nghiên cứu.")
+		"recovery":
+			recovery_cache = marker
+			_open_panel("recovery")
+		_:
+			return false
+	sound_cue.emit("pickup")
+	_emit_state()
+	return true
+
+
+func try_deploy_buoy() -> bool:
+	if world_ref == null or not is_submerged:
+		status_toast.emit("Thả phao dẫn đường khi đang lặn.")
+		return false
+	if world_ref.expedition.buoys.size() >= 48:
+		status_toast.emit("Đã đặt đủ 48 phao trên bản đồ.")
+		return false
+	if not bag.remove_item("nav_buoy", 1):
+		status_toast.emit("Chế phao tại Túi đồ [Tab] từ cao su và sợi dừa.")
+		return false
+	world_ref.expedition.deploy_buoy(head_pivot.global_position + (-head_pivot.global_basis.z) * 0.95)
+	status_toast.emit("Đã đánh dấu Phao %d · Bản đồ [M]" % world_ref.expedition.buoys.size())
+	sound_cue.emit("build")
+	return true
+
+
+func try_sleep() -> bool:
+	if world_ref == null or is_submerged:
+		return false
+	var under_roof := global_position.distance_to(Vector3(-7.6, 1.0, -3.3)) < 5.0
+	for piece in world_ref.placed_pieces:
+		if is_instance_valid(piece) and piece.piece_id == "roof":
+			under_roof = under_roof or (Vector2(global_position.x - piece.position.x, global_position.z - piece.position.z).length() < 1.5 and absf(piece.position.y - global_position.y) < 3.5)
+	if not under_roof:
+		status_toast.emit("Đứng dưới chòi cũ hoặc mái tự dựng để ngủ [N].")
+		return false
+	if world_ref.expedition.daylight() > 0.45:
+		status_toast.emit("Trời còn sáng. Quay lại mái che sau hoàng hôn.")
+		return false
+	world_ref.expedition.clock = 122.0
+	survival.health = minf(100.0, survival.health + 22.0)
+	status_toast.emit("Đã nghỉ đến sáng · Hồi 22 máu.")
+	return true
+
+
+func apply_predator_bite(away: Vector3) -> void:
+	survival.health = maxf(0.0, survival.health - 15.0)
+	_sting_push = away.normalized() * 2.6
+	sound_cue.emit("sting")
+
+
+func _drop_recovery_bag() -> void:
+	var cache := InventoryContainer.new(GameConfig.BAG_SLOT_COUNT, 9999.0, true)
+	var exp := world_ref.expedition
+	for i in range(exp.caches.size() - 1, -1, -1):
+		var old := exp.caches[i]
+		if (old.get_meta("storage") as InventoryContainer).is_empty_all():
+			exp.caches.remove_at(i)
+			old.queue_free()
+	for i in bag.slots.size():
+		var entry := bag.slots[i]
+		if not entry.is_empty() and not GameConfig.ITEMS[entry["item_id"]].get("quest_protected", false):
+			InventoryContainer.transfer_slot(bag, i, cache)
+	if not cache.is_empty_all():
+		exp.drop_cache(global_position, cache)
+
+
+func _expedition_objective() -> Dictionary:
+	var exp := world_ref.expedition
+	if not exp.raft_unlocked:
+		return {"text": "Chế Bè buồm ở Bàn chế tạo. Tìm cao su quanh thuyền cứu hộ."}
+	if not exp.charts.has("survey_journal"):
+		return {"text": "Lái bè tới Đảo Đông Bắc và đọc nhật ký khảo sát [E].", "destination": GameConfig.NORTHEAST_ISLAND}
+	if not exp.charts.has("observatory_blueprint"):
+		return {"text": "Ghé Đảo Đá Nam lấy bản vẽ Bình khí lớn, Chân vịt và Balo.", "destination": GameConfig.SOUTH_ISLAND}
+	if not unlocked_gear.has("thermal_cutter"):
+		return {"text": "Chế Máy cắt nhiệt. Sắt trong thùng gỗ Đảo Đông Bắc, đồng và thạch anh ở rạn.", "destination": GameConfig.OUTER_REEF}
+	if not exp.charts.has("pressure_blueprint"):
+		return {"text": "Nạp khí và mang đèn. Cắt cửa Tàu Hàng ở 33 m, lấy pin, linh kiện và bản vẽ.", "destination": ExpeditionWorld.SITES["freighter"]}
+	if not unlocked_gear.has("deep_suit"):
+		return {"text": "Dựng Bàn nghiên cứu [B] rồi chế Đồ chịu áp suất sâu. Chuẩn bị phao [Tab]."}
+	return {"text": "Mang bình đầy, đèn và phao. Tìm Lõi tín hiệu ở nhánh phải của Hang Ngầm.", "destination": ExpeditionWorld.SITES["cave"]}

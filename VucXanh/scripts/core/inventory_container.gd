@@ -198,3 +198,15 @@ func from_array(arr: Array) -> void:
 				slots.append({"item_id": iid, "qty": q})
 				continue
 		slots.append({})
+
+
+func copy() -> InventoryContainer:
+	var result := InventoryContainer.new(max_slots, max_weight_kg, ignore_weight)
+	result.from_array(to_array())
+	return result
+
+
+func expand_to(capacity: int) -> void:
+	while slots.size() < capacity:
+		slots.append({})
+	max_slots = slots.size()

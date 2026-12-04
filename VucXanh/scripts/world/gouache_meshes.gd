@@ -40,7 +40,7 @@ static func _append_ellipsoid(st: SurfaceTool, center: Vector3, radii: Vector3, 
 			_tri(st, r0[s], r1[s + 1], r0[s + 1], Vector2(float(s) / segs, float(r) / rings), Vector2(float(s + 1) / segs, float(r + 1) / rings), Vector2(float(s + 1) / segs, float(r) / rings))
 
 
-static func _append_tapered_limb(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, sides: int = 10) -> void:
+static func _append_tapered_limb(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, sides: int = 10, close_ends: bool = false) -> void:
 	var axis := (b - a)
 	var len_v := axis.length()
 	if len_v < 0.001:
@@ -59,6 +59,10 @@ static func _append_tapered_limb(st: SurfaceTool, a: Vector3, b: Vector3, r0: fl
 	for s in sides:
 		_tri(st, ring_a[s], ring_b[s], ring_b[s + 1], Vector2(float(s) / sides, 0.0), Vector2(float(s) / sides, 1.0), Vector2(float(s + 1) / sides, 1.0))
 		_tri(st, ring_a[s], ring_b[s + 1], ring_a[s + 1], Vector2(float(s) / sides, 0.0), Vector2(float(s + 1) / sides, 1.0), Vector2(float(s + 1) / sides, 0.0))
+		# Each cap uses this limb's own ring. There is no shared fan between branches.
+		if close_ends:
+			_tri(st, a, ring_a[s], ring_a[s + 1])
+			_tri(st, b, ring_b[s + 1], ring_b[s])
 
 
 static func build_coastal_boulder(variant: int = 1) -> ArrayMesh:
@@ -238,8 +242,8 @@ static func build_coral_fan() -> ArrayMesh:
 		[Vector3(-0.04, 0.32, -0.03), Vector3(-0.08, 0.78, -0.26), 0.075, 0.046],
 	]
 	for b in limbs:
-		_append_tapered_limb(st, b[0], b[1], float(b[2]), float(b[3]), 10)
-		_append_ellipsoid(st, b[1], Vector3(b[3] * 1.15, b[3] * 1.15, b[3] * 1.15), 8, 4)
+		_append_tapered_limb(st, b[0], b[1], float(b[2]), float(b[3]), 10, true)
+		_append_ellipsoid(st, b[1], Vector3.ONE * float(b[3]) * 1.15, 8, 4)
 	st.generate_normals()
 	return st.commit()
 
@@ -325,18 +329,20 @@ static func branching_coral() -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var stalk := Vector3(0.0, 0.54, 0.0)
-	_append_tapered_limb(surface, Vector3.ZERO, stalk, 0.12, 0.055, 7)
+	_append_tapered_limb(surface, Vector3.ZERO, stalk, 0.094, 0.052, 7, true)
 	for i in 5:
 		var angle := float(i) * TAU / 5.0
 		var outward := Vector3(cos(angle), 0.0, sin(angle))
-		var knee := outward * 0.27 + Vector3.UP * (0.45 + float(i % 2) * 0.15)
-		var end := knee + outward * 0.19 + Vector3.UP * 0.28
-		_append_tapered_limb(surface, stalk * 0.48, knee, 0.067, 0.034, 7)
-		_append_tapered_limb(surface, knee, end, 0.036, 0.022, 6)
-		var fork := knee + outward.rotated(Vector3.UP, 0.70) * 0.22 + Vector3.UP * 0.18
-		_append_tapered_limb(surface, knee.lerp(end, 0.36), fork, 0.029, 0.012, 6)
-		_append_ellipsoid(surface, end, Vector3.ONE * 0.029, 6, 4)
-	_append_tapered_limb(surface, stalk, Vector3(0.07, 1.02, 0.02), 0.055, 0.02, 7)
+		var joint := stalk * (0.36 + float(i % 3) * 0.12)
+		var knee := outward * 0.28 + Vector3.UP * (0.44 + float(i % 2) * 0.13)
+		var end := knee + outward * 0.19 + Vector3.UP * 0.30
+		_append_tapered_limb(surface, joint, knee, 0.051, 0.035, 7, true)
+		_append_tapered_limb(surface, knee, end, 0.037, 0.020, 6, true)
+		var fork := knee + outward.rotated(Vector3.UP, 0.70) * 0.24 + Vector3.UP * 0.16
+		_append_tapered_limb(surface, knee.lerp(end, 0.30), fork, 0.023, 0.011, 6, true)
+		_append_ellipsoid(surface, knee, Vector3.ONE * 0.038, 6, 4)
+		_append_ellipsoid(surface, end, Vector3.ONE * 0.025, 6, 4)
+	_append_tapered_limb(surface, stalk, Vector3(0.07, 1.02, 0.02), 0.054, 0.020, 7, true)
 	surface.generate_normals()
 	_branching_coral = surface.commit()
 	return _branching_coral
