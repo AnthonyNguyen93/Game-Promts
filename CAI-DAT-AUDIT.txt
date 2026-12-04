@@ -1,11 +1,8 @@
-VỰC XANH · BẢN WEB QUẦN ĐẢO
+VỰC XANH · BẢN WEB CÂN BẰNG VÀ NHẬT KÝ
 
-1. Giải nén toàn bộ ZIP.
-2. Từ thư mục chứa index.html, chạy: python3 -m http.server 3000
-3. Mở http://localhost:3000/ bằng trình duyệt hỗ trợ WebGL 2.
-4. Mở http://localhost:3000/audit-no-pointer-lock.html để thử iframe
-   chặn Pointer Lock. Dùng mũi tên hoặc kéo chuột phải để nhìn.
+Giải nén ZIP. Mở máy chủ HTTP trong thư mục có index.html.
+Ví dụ: python3 -m http.server 3000
+Truy cập http://localhost:3000/ hoặc /audit-no-pointer-lock.html.
 
-Tab mở túi, B xây dựng, E tương tác, F5 lưu, M bản đồ.
-Trong ván mới, có thể chế Rìu đá và Cuốc đá ngay trong Tab khi có gỗ và đá.
-Save v2 cũ giữ mục tiêu tàu đắm gần bờ. Để thử tuyến mới, chọn Chơi mới.
+[J] Nhật ký · [Tab] Túi đồ · [M] Bản đồ · [Q] Thả mồi · [H] Sơ cứu.
+Cầm Máy cắt [5], ngắm cửa và giữ [E] hoặc chuột trái đủ 2,2 giây.
